@@ -91,7 +91,7 @@ abstract class Shell extends Activity {
         ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.elephant);
         bar.addView(icon,dp(38),dp(38));
         LinearLayout id=column();
-        id.addView(text(title(),17,INK,true));status=text("0.6.1",12,MUTED,false);id.addView(status);
+        id.addView(text(title(),17,INK,true));status=text("0.6.2",12,MUTED,false);id.addView(status);
         share(bar,id,10);
         Button language=button(en?"中文":"EN",false,this::changeLanguage);
         language.setBackgroundResource(android.R.drawable.list_selector_background);

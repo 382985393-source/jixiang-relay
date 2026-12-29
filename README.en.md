@@ -2,11 +2,19 @@
 
 Review changes from your phone while the files stay on your computer. Submit a task to a local coding assistant, select individual changes, download a ZIP of the proposed results or save them and undo the write.
 
-**0.6.1 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
+**0.6.2 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
 
-[Download the 0.6.1 prerelease](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.6.1) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
+[Download the 0.6.2 prerelease](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.6.2) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
 
-**Upgrading**　Check outstanding tasks and save any results still in memory. Stop the old desktop service, keep the same data directory, launch the new version and refresh open tabs. Update Android to 0.6.1 and pair again. Older clients need an update before they can submit.
+**Upgrading**　Check outstanding tasks and save any results still in memory. Stop the old desktop service, keep the same data directory, launch the new version and refresh open tabs. Update Android to 0.6.2 and pair again. Older clients need an update before they can submit.
+
+## License and attribution
+
+**v0.6.2 · Source available** · [Community License 1.0](LICENSE) · [Attribution and prior MIT notice](NOTICE.md)
+
+Personal use, learning, modification, internal business use and free sharing are free of charge. Paid resale, rebranding for sale, bundling with a paid product and paid SaaS require a separate written commercial license. Optional official services may cost extra. Use this repository’s Issues to request a private contact channel. Do not post sensitive information.
+
+See Settings and Android’s About & licenses for attribution. Modified versions must retain the original name, visible copyright credit, license and notices, describe changes and be labeled unofficial. Do not impersonate the project or misuse its name or logo. Prior MIT grants and third-party terms remain unchanged.
 
 ## Quick start
 
@@ -30,7 +38,7 @@ Open the [English desktop](http://127.0.0.1:18764/en/) or [中文](http://127.0.
 
 ## Native Android client
 
-1. Check `JixiangRelay-0.6.1-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
+1. Check `JixiangRelay-0.6.2-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
 2. Keep the computer awake. Join a shared trusted LAN or connect both devices to the same existing Tailscale network. Open **Pair phone → Android** and select an address the phone can reach. When away, select the connected private network. No Serve, domain or manual port entry is required.
 3. Select files. Save, undo and AI access are off by default. Choose **Start & show QR**. Within two minutes use **Scan QR code** on the phone. Only scan your own computer’s code. If you decline camera access, choose a locally stored image. Avoid cloud photo sync.
 4. Try **New task → Inspect**. Select multiple files to format them together. In **Tasks**, select changes, preview, export and, when authorized, save and undo. **Files** lists only approved content. AI requests require confirmation and may incur charges.
@@ -94,4 +102,4 @@ python -B -m unittest discover -s tests -v
 
 Tests use isolated temporary files and mock assistants. The two listeners are in `server.py`. Tasks and grants live in `relay.py`, group proposals in `groups.py`, text checks in `workspace.py` and CLI adapters in `assistants.py`. The static interface in `web` uses local assets. `languages.py` renders the English interface from bundled translations.
 
-[MIT](LICENSE) · [Components](THIRD_PARTY.md)
+[Community License 1.0](LICENSE) · [Components](THIRD_PARTY.md)

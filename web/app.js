@@ -176,7 +176,7 @@ function renderControls(){
   nav.classList.toggle('hasReviews',!!S.inbox.length)
   nav.setAttribute('aria-label','任务记录，待确认 '+S.inbox.length+' 项')
   $('connect').innerHTML=ic(desk?'phone':'monitor')+(desk?(S.devices.length?`已连接 ${S.devices.length}`:'连接手机'):'已配对')
-  $('foot').innerHTML=`<button data-do="tools"><b class="dot ${online?'':'bad'}"></b><span>${online?(desk?'本机在线':'电脑在线'):'正在重连'}<small>${desk?'电脑端':'手机端'} · v0.6.1</small></span></button>${button('settings','','more','icon')}`
+  $('foot').innerHTML=`<button data-do="tools"><b class="dot ${online?'':'bad'}"></b><span>${online?(desk?'本机在线':'电脑在线'):'正在重连'}<small>${desk?'电脑端':'手机端'} · v0.6.2</small></span></button>${button('settings','','more','icon')}`
   $('foot').lastElementChild.setAttribute('aria-label','设置')
   $('stage').classList.toggle('fresh',!task)
   $('engine').innerHTML=ic(tool==='local'?'local':'bot')+labels[tool]+ic('chev')
@@ -285,7 +285,7 @@ function settingsDialog(){
       entry('clear','清空本文件的历史','移除任务、差异和撤销记录，断开相关手机','history')+
       (S.files.length>1?entry('remove','移除当前文件','保留磁盘原件，清空此文件历史','x'):'')+
       '<hr>'+entry('shutdown','停止本机服务','手机将断开，下次可重新启动','logout'):
-      entry('logout','断开配对','','logout'))+'<hr><p class="note">即象随行 · Jixiang Relay　0.6.1</p>')
+      entry('logout','断开配对','','logout'))+'<hr><p class="note">即象随行 · Jixiang Relay　0.6.2<br>© 2026 Jixiang Relay Contributors · 社区许可 1.0</p>')
 }
 function historyDialog(){
   dialog('任务记录',`<div class="line">${button('new','新任务','plus','solid')}${button('all','当前文件')}${button('reviews','待确认 '+(S.inbox.length||''))}</div>${queueButton()}<nav id="mobileList"></nav><hr>${entry('settings','设置','','more')}`,'history')

@@ -144,7 +144,7 @@ abstract class Tasks extends Shell {
     }
     void indicate(){
         if(progress!=null)progress.setVisibility(busy?View.VISIBLE:View.INVISIBLE);
-        if(status!=null)status.setText(client==null?(busy?t("连接中…","Connecting…"):"0.6.1"):
+        if(status!=null)status.setText(client==null?(busy?t("连接中…","Connecting…"):"0.6.2"):
             offline?t("正在重连","Reconnecting"):t("电脑在线","Connected"));
     }
     void schedule(){
@@ -222,7 +222,7 @@ abstract class Tasks extends Shell {
         if(kept)items.add(alerts?t("关闭结果提醒","Disable alerts"):t("开启结果提醒","Enable alerts"));
         String[] opts=items.toArray(new String[0]);
         String info=deadline==0?"":t("\n有效至 ","\nExpires ")+expiry();
-        popup=new AlertDialog.Builder(this).setTitle(title()+" 0.6.1"+info).setItems(opts,(d,i)->{
+        popup=new AlertDialog.Builder(this).setTitle(title()+" 0.6.2"+info).setItems(opts,(d,i)->{
             if(i==0)read(true);
             if(i==1)confirm(opts[i],t("断开后需重新扫码。","Scan a new code to reconnect."),opts[i],()->{
                 if(offline){forget();current();toast(t("请在电脑撤销设备","Also revoke the phone on your computer"));return;}
@@ -247,10 +247,14 @@ abstract class Tasks extends Shell {
     }
     void about(){
         StringBuilder s=new StringBuilder();
+        s.append(t("即象随行 · 社区许可 1.0","Jixiang Relay · Community License 1.0"));
+        s.append("\n© 2026 Jixiang Relay Contributors\n\n");
         license(s,"Jixiang-LICENSE.txt");
+        s.append("\n");
+        license(s,"Jixiang-NOTICE.md");
         s.append("\n").append(t("扫码组件","QR reader")).append(" · ZXing Core 3.5.4\nCopyright ZXing authors\n");
         license(s,"ZXing-LICENSE.txt");
-        new AlertDialog.Builder(this).setTitle(title()+" 0.6.1 · MIT").setMessage(s.toString()).setPositiveButton(t("关闭","Close"),null).show();
+        new AlertDialog.Builder(this).setTitle(title()+" 0.6.2").setMessage(s.toString()).setPositiveButton(t("关闭","Close"),null).show();
     }
     void scan(){
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)

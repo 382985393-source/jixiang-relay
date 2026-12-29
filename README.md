@@ -4,11 +4,19 @@
 
 A self-hosted mobile companion for coding assistants. Send a task to a computer, inspect individual changes on your phone, preview the selected result and undo the write if the file is still current. Works with Codex CLI, Claude Code and built-in offline tools.
 
-**0.6.1 · 预发布版**　[English guide](README.en.md) · [更新记录](CHANGELOG.md) · [安全与隐私](SECURITY.md)
+**0.6.2 · 预发布版**　[English guide](README.en.md) · [更新记录](CHANGELOG.md) · [安全与隐私](SECURITY.md)
 
-[下载 0.6.1 预发布版](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.6.1)　选择 Windows x64 免安装包或 Android APK，安装前核对 `SHA256SUMS.txt`。真机、跨网连接和通知送达尚未验证。
+[下载 0.6.2 预发布版](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.6.2)　选择 Windows x64 免安装包或 Android APK，安装前核对 `SHA256SUMS.txt`。真机、跨网连接和通知送达尚未验证。
 
-**从旧版升级**　先核对未完成的任务和待重存的记录。在电脑停止旧服务，保留原数据目录，启动新版并刷新已打开的页面。安卓也升级到 0.6.1，再重新配对。旧客户端需要更新才能提交。
+**从旧版升级**　先核对未完成的任务和待重存的记录。在电脑停止旧服务，保留原数据目录，启动新版并刷新已打开的页面。安卓也升级到 0.6.2，再重新配对。旧客户端需要更新才能提交。
+
+## 许可与署名
+
+**v0.6.2 · 源码可见**　[社区许可 1.0](LICENSE) · [版权与历史 MIT 声明](NOTICE.md)
+
+个人使用、学习、修改、企业内部自用和免费分享均免费。收费转售、换皮销售、随收费产品打包或提供付费 SaaS 须事先取得书面商业授权。官方增值服务可单独收费。请在本仓库 Issues 索取私下联系方式，勿公开敏感信息。
+
+请在「设置」及安卓「关于与许可」查看署名。修改版须保留原项目名、可见版权署名、许可及声明，说明修改并标注非官方，不得冒用名称或 Logo。既有 MIT 授权与第三方条款不变。
 
 ## 开始
 
@@ -30,7 +38,7 @@ python -B server.py --open --lang zh
 
 ## Android 原生客户端
 
-1. 对照 `SHA256SUMS.txt` 核对安卓预览包 `JixiangRelay-0.6.1-android.apk`，安装到 Android 8.0 或更高版本。打开「即象随行」或英文入口 Jixiang Relay。两端使用同一版本。
+1. 对照 `SHA256SUMS.txt` 核对安卓预览包 `JixiangRelay-0.6.2-android.apk`，安装到 Android 8.0 或更高版本。打开「即象随行」或英文入口 Jixiang Relay。两端使用同一版本。
 2. 电脑和手机连入同一可信局域网，或将两端接入已有的 Tailscale 私网，保持电脑唤醒。电脑打开「连接手机 → 安卓直连」，选择手机能访问的地址。外出时选已连接的私网。无需 Serve、域名或手填端口。
 3. 选择文件。写入、撤销和 AI 授权默认关闭。点「开启直连并生成码」，手机在两分钟内点「扫码连接」。仅扫描自己电脑显示的二维码。相机权限可以拒绝，可改选本机保存的二维码图片，避免上传到云相册。
 4. 在「派活」中先试「检查文件」。勾选多份文件可批量整理格式。在「任务」中勾选改动、预览、导出，获准后可写入和撤销。「文件」只显示获准内容。AI 请求需要另外确认，可能产生费用。
@@ -94,4 +102,4 @@ python -B -m unittest discover -s tests -v
 
 测试使用独立临时目录和模拟助手，不要求真实模型凭据。`server.py` 管理两个浏览器入口，`relay.py` 管理任务和授权，`groups.py` 管理多文件提案与恢复，`workspace.py` 管理文本与写入，`assistants.py` 适配命令行。网页静态资源在 `web` 内，无在线字体或分析脚本。
 
-[MIT](LICENSE) · [第三方组件](THIRD_PARTY.md)
+[社区许可 1.0](LICENSE) · [第三方组件](THIRD_PARTY.md)

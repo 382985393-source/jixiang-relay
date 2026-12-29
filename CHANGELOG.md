@@ -1,3 +1,15 @@
+## v0.6.2 · 2026-12-29 · 许可与署名 / License and attribution
+
+- 即象随行采用社区许可 1.0，源码可见。原项目署名见「设置」及安卓「关于与许可」。
+- 个人及企业内部使用、学习、修改和免费分享均免费。收费转售、收费捆绑、换皮销售及付费 SaaS 需另行书面商业授权。可选官方增值服务可收费。
+- 修改版保留署名和许可，须标注非官方。旧版 v0.6.1 和更早版本仍按 MIT 授权，第三方条款不变。仅更新许可、署名及配套发布文件。
+- Windows 免安装包与安卓预览 APK 请配套更新。真机与跨网送达未验。
+
+- Jixiang Relay adopts the source-available Community License 1.0. See Settings and Android’s About & licenses for attribution.
+- Personal use, internal business use, study, modification and free sharing are free. Paid resale, paid bundles, rebranding for sale and paid SaaS require a separate written commercial license. Optional official services may cost extra.
+- Keep notices and credit, and mark modified versions unofficial. Releases through v0.6.1 retain MIT terms. Third-party terms are unchanged. Only licensing, attribution and related release files changed.
+- Update the Windows portable app and Android preview APK together. Physical devices and cross-network delivery remain untested.
+
 # 0.6.1 · 即象随行 / Jixiang Relay
 
 ## 中文

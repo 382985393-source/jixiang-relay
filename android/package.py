@@ -40,6 +40,7 @@ def build(args):
     run('java','-cp',args.r8.resolve(),'com.android.tools.r8.D8','--release',
         '--min-api','26','--lib',sdk,'--output','dex','application.jar',jar)
     with zipfile.ZipFile(work/'resources.apk','a') as unsigned:
+        unsigned.write(ROOT.parent/'NOTICE.md','assets/Jixiang-NOTICE.md',compress_type=zipfile.ZIP_DEFLATED)
         unsigned.write(ROOT.parent/'LICENSE','assets/Jixiang-LICENSE.txt',compress_type=zipfile.ZIP_DEFLATED)
         for item in sorted((work/'dex').glob('*.dex')):
             unsigned.write(item,item.name,compress_type=zipfile.ZIP_DEFLATED)

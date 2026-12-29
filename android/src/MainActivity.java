@@ -84,7 +84,7 @@ public final class MainActivity extends Tasks {
         put(button(t("从图片识别","Choose QR image"),false,this::pickImage),10);
         TextView more=text(t("仅扫描自己电脑上的配对码","Only scan a code from your own computer."),13,MUTED,false);
         more.setGravity(Gravity.CENTER);put(more,15);
-        Button about=button(t("关于与开源许可","About & licenses"),false,this::about);
+        Button about=button(t("关于与许可","About & licenses"),false,this::about);
         about.setBackgroundColor(PAPER);about.setTextSize(13);put(about,10);
     }
     void render(){

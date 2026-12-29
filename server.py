@@ -68,7 +68,7 @@ def handler(app, port, desk, shutting_down, bound=''):
                         'HTTP_X_FORWARDED_HOST', 'HTTP_X_REAL_IP', 'HTTP_TAILSCALE_USER_LOGIN')), 'denied')
             if env['REQUEST_METHOD'] == 'GET':
                 if path == '/health':
-                    return send(dict(relay=1, desk=desk, version='0.6.1'))
+                    return send(dict(relay=1, desk=desk, version='0.6.2'))
                 english = path.startswith('/en/')
                 if english:
                     path = path[3:]
