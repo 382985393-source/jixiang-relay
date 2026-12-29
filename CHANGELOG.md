@@ -1,0 +1,76 @@
+# 0.6.0 · 即象随行 / Jixiang Relay
+
+## 中文
+
+- 单文件按所选消息续聊，发送前列出引用的问答。增加排队、补充下一轮、停止任务和执行前复核。
+- 支持同名文件短编号、别名和按编号导出。格式整理保护 JSON 数值、Python 字符串和 Markdown 换行。
+- 断线后按回执找回任务。电脑可单独重存结果、导出原稿和逐份处理部分写入。配对提示按实际配对码区分。
+- 安卓新增双端同意的限时会话恢复与可选系统提醒。拒绝单项操作后重新核实授权。默认不保存配对。
+- Windows、网页和 Android 同版。建议同时更新，重新配对。提醒可能延迟。实机和跨网送达仍待验证。
+
+## English
+
+- Follow the selected message and review included turns. Queue follow-ups, cancel work and recheck versions before execution.
+- Distinguish duplicate names with stable IDs, aliases and labeled export folders. Preserve JSON literals, Python strings and Markdown hard breaks.
+- Reconnect to the original request. Retry storage without repeating work and reconcile partial writes per file on desktop. Pairing status now tracks each code.
+- Android adds optional, time-limited session recovery with approval on both devices and scheduled alerts. A denied action triggers a permission check. Saving sessions stays off by default.
+- Update Windows, web and Android together and pair again. Alerts can be delayed. Physical devices and cross-network delivery still need verification.
+
+# 0.4.0 · 即象随行 / Jixiang Relay
+
+## 中文
+
+- 增加 Android 8.0 及以上原生客户端，同一 APK 有中英文入口。相机扫码和本地图片识别均在设备内完成。
+- 电脑按需生成两分钟单次直连码，支持可信局域网或已连接的私网。使用二维码内的电脑证书校验 TLS 连接。写入与 AI 分别授权。
+- 在手机查看授权文件、派活、逐块核对改动、导出 ZIP、确认写入和撤销。前台重连后核对原任务，避免重复提交。
+- 本地预览。已用 Android 11 模拟框架和本机隔离 TLS 验证双语流程。尚未实测实体手机安装、摄像头、跨网、浏览器推送到达或付费助手。安卓应用只在前台刷新。
+
+## English
+
+- Native Android 8.0+ client with two language launchers in one APK. Camera and image QR decoding run locally.
+- A two-minute single-use code starts a direct connection over a trusted LAN or an existing private network. The phone verifies TLS with the desktop certificate in the QR. Saving and AI access require separate grants.
+- Browse authorized files, submit tasks, review individual changes, export ZIPs, confirm saves and undo. Foreground reconnection checks the original submission without sending it again.
+- Local preview. Both languages were tested in an Android 11 simulation with local TLS. Physical installation, camera capture, off-site reachability, push delivery and paid assistants remain unverified. The Android app refreshes in the foreground.
+
+# 0.3.0 · 即象随行 / Jixiang Relay
+
+## 中文
+
+- 私网 HTTPS、已连接的 SSH 转发和本机试用分别提供配对入口。电脑可按需读取本机私网转发状态。扫码令牌只能使用一次。
+- 断网后显示倒计时，可手动重连。回到前台补查任务，原请求不会自动重发。
+- 通知中心按授权文件范围汇总最近 30 项。支持页面提醒和两端同意后启用的空消息后台推送，默认关闭。
+- 本地预览。中英文已用隔离 HTTPS 和模拟推送验证。实体手机、跨网访问、浏览器推送服务实际送达和真实付费助手仍未验证。
+
+## English
+
+- Pair via private HTTPS, an existing SSH tunnel or local trial. Read local forwarding settings on demand. QR credentials are single-use.
+- Reconnect with a visible countdown and manual retry. Returning to the foreground checks existing work without resubmitting it.
+- Task alerts cover up to 30 recent results in scope. Optional page alerts and content-free Web Push require permission. Background push is off by default and requires both devices to opt in.
+- Local preview tested in both languages using isolated HTTPS and simulated delivery. Physical phones, real cross-network access, external push delivery and paid assistants remain unverified.
+
+# 0.2.0 · 即象随行 / Jixiang Relay
+
+## 中文
+
+- 中英文管理端和手机端共用同一任务库。Windows 包提供中文和英文启动入口。配对链接跟随电脑语言。
+- 一次可对 2 至 6 个文件提交本机替换、整理、检查或一次 AI 请求。电脑可批量添加文件和新建便笺。
+- 配对按文件授权，写入和 AI 权限分开。待确认列表跨文件汇总。提交后断线可核对原任务。
+- 手机审阅操作保持可见。按块选择，核对全文，再下载 ZIP 或写回。写入和整组撤销都检查版本。部分恢复时提示逐个核对。
+- 数据默认放在程序文件夹旁的 `JixiangRelayData`。升级已有工作区前请先备份并指定原数据目录。Windows 使用非 C 盘。
+- 本地预览，助手调用采用模拟数据。未完成真实付费、手机真机和跨网验收。
+
+## English
+
+- English and Chinese desktop and phone views share one task store. Windows includes separate launchers. Pairing links use the desktop language.
+- Work across two to six files with local replace, format, inspection or a single AI request. Register multiple files or start a note on the desktop.
+- Authorize files per device. Grant saving and AI usage separately. Review proposals across files. Recover a lost submission receipt without automatically resending.
+- Keep phone review actions visible. Select changes, preview the result and export a ZIP or save. Group save and undo check file versions. Incomplete recovery requires manual inspection.
+- Data defaults to `JixiangRelayData` beside the program folder. Back up any previous workspace before selecting its data folder on upgrade. Use a drive other than C on Windows.
+- Local preview with simulated assistant calls. Live billing, physical phones and cross-network operation remain unverified.
+
+# 0.1.0 · 本地候选 / Local preview
+
+- 首版支持单文件手机配对、逐台断开、电脑保存记录、断线查结果以及中断后停止重发。
+- 支持本机文本工具、Codex 和 Claude Code，另有实验性电脑端 DeepSeek Harness 适配。按块选取、全文预览、Python 和 JSON 检查、版本匹配时撤销。
+- Initial release with single-file pairing, per-device revocation, desktop history and reconnection without replaying interrupted tasks.
+- Local text tools, Codex, Claude Code and experimental desktop DeepSeek Harness support. Per-hunk review, full-text preview, Python and JSON checks and version-guarded undo.

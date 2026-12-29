@@ -1,0 +1,89 @@
+# Jixiang Relay
+
+Review changes from your phone while the files stay on your computer. Submit a task to a local coding assistant, select individual changes, download a ZIP of the proposed results or save them and undo the write.
+
+**0.6.0 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
+
+Download the Windows portable ZIP or Android preview APK from GitHub Releases v0.6.0. Check the file digests first. Physical devices, off-site access and notification delivery are unverified.
+
+## Quick start
+
+Extract the Windows x64 portable build to a drive other than C. Open `start-en.cmd` for English or `start-zh.cmd` for Chinese. The default `start.cmd` opens Chinese. EN / ZH switches the interface while keeping files and assistant replies intact. Both interfaces use the same service and task history.
+
+The wheel hashes cover Windows x64 Python 3.13 and 3.14. To run from source, use a Python 3.14 virtual environment.
+
+```sh
+python -m pip install --require-hashes -r requirements.txt
+python -B server.py --open --lang en
+```
+
+Open the [English desktop](http://127.0.0.1:18764/en/) or [中文](http://127.0.0.1:18764/). Starting again opens the existing service. Closing a tab leaves the service running. Choose **Stop local service** in the lower-left menu to stop it. Data defaults to `JixiangRelayData` beside the program folder. To choose a private directory, pass `--home` or set `JIXIANG_RELAY_HOME` before launching.
+
+1. In **Daily notes**, select **Format**. Deselect a change, choose **Preview & save**, read the result and confirm. **Undo** restores the previous content if the file still matches. The built-in tools work offline without an AI account.
+2. Select the filename to add trusted files. Add up to six at once and keep up to 20 registered. Each file supports up to 32 KiB of UTF-8 text with or without BOM, 1,600 lines and 160 tasks. Avoid sensitive files and shared or replaceable paths.
+3. Choose an assistant. **Chat** asks a question and **Edit** requests proposed file contents. Check the consent prompt before sending. Follow-ups use at most four AI turns from the last twelve records on the selected branch. Each turn includes up to 600 prompt characters and 1,200 reply characters. New tasks omit past messages. Multi-file tasks start independently.
+4. Choose **Multiple files** or the layers icon, then select two to six files. Local actions include exact replacement, formatting and inspection. An AI request includes all selected files in one call, with a combined limit of 100,000 serialized bytes.
+5. Open **Review** to see proposals for authorized files. In a phone browser, open the top-left menu first. Select changes individually. Review the resulting files before saving. **Download ZIP** exports only the selected results without changing the computer originals. Duplicate filenames show stable short IDs. ZIP exports use the same IDs for folders. Use **Settings → File alias** on desktop to assign a label.
+6. Restarting retains history. Interrupted calls stay stopped. Unsent drafts are lost on navigation.
+
+## Native Android client
+
+1. Check `JixiangRelay-0.6.0-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
+2. Keep the computer awake. Join a shared trusted LAN or connect both devices to the same existing Tailscale network. Open **Pair phone → Android** and select an address the phone can reach. When away, select the connected private network. No Serve, domain or manual port entry is required.
+3. Select files. Save, undo and AI access are off by default. Choose **Start & show QR**. Within two minutes use **Scan QR code** on the phone. Only scan your own computer’s code. If you decline camera access, choose a locally stored image. Avoid cloud photo sync.
+4. Try **New task → Inspect**. Select multiple files to format them together. In **Tasks**, select changes, preview, export and, when authorized, save and undo. **Files** lists only approved content. AI requests require confirmation and may incur charges.
+5. Sessions stay in memory by default. To resume after the app closes, allow Android to remember this session before issuing the code. On your own phone, choose **Remember session** after scanning. Access ends on revocation, desktop service restart or after 12 hours. Use the menu to forget the saved copy or disconnect. After an offline disconnect, also revoke on the desktop.
+6. For a remembered session, select **Enable alerts** in the top-right menu. On Android 13 and later, grant notification permission. Android schedules a local check roughly every 15 minutes or later. Alerts omit task content. Battery restrictions, connectivity, force stop or phone reboot may interrupt reminders. Reopen **Tasks** to check current results.
+
+Direct mode temporarily opens one TLS port for the phone on the selected private IPv4 address. It closes when no direct QR or authorized Android session remains. If the connection fails, verify network isolation, firewall rules, access policy and both clocks. Keep the firewall on and the service off the public internet. See the [build instructions](android/README.md).
+
+## Pair a phone browser
+
+Both ports listen on loopback. Keep the desktop port 18764 private. Forward only the phone port 18765. The app supplies no public relay and makes no firewall or network changes.
+
+Choose **Pair phone**, select a connection method, then select files and permissions before issuing the code.
+
+- **Local trial** opens the phone view on this computer. Enter the code there. The loopback URL alone cannot connect a separate phone.
+- **Private HTTPS** supports [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve). Check both devices are connected to the same restricted network, its administrator has enabled Serve and HTTPS, and its access rules allow only intended devices. Run `tailscale serve 18765` on the computer. Select **Detect**, confirm the origin and scan on the phone. Press Ctrl+C to stop temporary forwarding. Detection reads local configuration only. It cannot verify phone reachability or certificates. For another private HTTPS reverse proxy, preserve Host and Origin and enter your HTTPS origin without a path. Never expose a public route.
+- **SSH tunnel** requires an active SSH connection. In the phone SSH client forward local port 18765 to the computer's loopback port 18765. Confirm the tunnel, then scan the QR or enter the code at http://127.0.0.1:18765/en/ on the phone. The QR targets the phone loopback port. Keep the tunnel active. This app does not set up SSH.
+- A single-use code expires after two minutes or five attempts. Authorize one to six files per device. A task stays hidden unless all its files are authorized. The default allows local suggestions. Enable AI use and saving separately. Device grants last up to 12 hours or until restart. Revoke individual devices on the desktop.
+
+## Task alerts and reconnection
+
+- Use the bell to view up to 30 recently finished tasks within your scope. Select an item to see the result or mark the list read.
+- Enable **Page notifications** to receive alerts while the page runs in the background. Browsers may suspend tabs when a phone is locked.
+- For **Background push** with the page closed, allow it during pairing on the computer. On the phone select **Subscribe** under the bell and grant permission. An initial empty message tests the subscription. On iPhone and iPad, add the private HTTPS site to the Home Screen first and pair within that web app.
+- Push is off by default. It requires connectivity to the browser push provider and support from the browser and operating system. Acceptance by the provider does not confirm device delivery. Unsubscribe from the bell menu. Revoking a device or restarting the host stops further sends. Subscribe again after pairing.
+- On connection loss, a countdown shows the next retry. The interval grows from about one second to 30 seconds. Returning to the foreground or going online triggers an immediate check. You can also choose **Retry now**. Wait for the submission receipt before closing the page.
+
+## Queues and follow-ups
+
+- Continue from a single-file answer or queue a follow-up while a task runs. Check the included turns before sending. Each call may incur charges.
+- Up to four tasks can run and 24 more can wait. Tasks sharing a file run in order. Check the queue in Settings, the mobile web history menu or Android **Tasks**. The submitter or desktop can stop a task. Charges already incurred may remain.
+- The scheduler checks versions and permissions again. If a file changes or a dependency fails, review the current state before considering another request. Restarting never replays requests. Older conversations without explicit links continue from the selected record alone.
+
+## Submission and recovery
+
+On a lost response the tab checks the submitted request ID without resending. Saving checks all selected versions first. On partial failure, the service attempts to restore completed writes that still match its output. If saving a result fails, free space and use **Retry save only** on desktop. Keep the service running while results are in memory. For **Check files**, export originals and restore only unchanged outputs. Reconcile external edits manually. **Finish review** keeps files as they are. Undo checks all files saved together. Removing a file or clearing its history also removes related group tasks and undo records.
+
+## Tools and limits
+
+| Tool | Current scope |
+| --- | --- |
+| Local tools | Inspect, append or replace. Formatting is limited to JSON, Python, Markdown and plain text. Preserve JSON number and string tokens, check Python syntax trees and trim only unambiguous Markdown headings. |
+| Codex | A compatible, authenticated Codex CLI. Uses a temporary read-only session with command, search and subagent features disabled. Supports the native executable and standard Windows npm layout. |
+| Claude Code | An authenticated native CLI with print mode, safe mode and an empty tool list. |
+| DeepSeek Harness | Experimental, desktop only. Requires a compatible native dsh command with headless and read-only options. Review plugin permissions first. |
+| Checks | Version, file type, size and UTF-8 checks. JSON syntax and duplicate-key checks. Python syntax uses the current interpreter. Other files receive text checks only. Test separately. |
+
+Detection checks executable availability. Account status and CLI compatibility require separate verification. External assistants can use the network and incur charges. The app does not install assistants, sign in for you or retry paid requests. Use the Android app or the responsive web client. Other phones use the web client. Remote desktop, unrestricted terminals and automated repository-wide changes are outside this release.
+
+## Development
+
+```sh
+python -B -m unittest discover -s tests -v
+```
+
+Tests use isolated temporary files and mock assistants. The two listeners are in `server.py`. Tasks and grants live in `relay.py`, group proposals in `groups.py`, text checks in `workspace.py` and CLI adapters in `assistants.py`. The static interface in `web` uses local assets. `languages.py` renders the English interface from bundled translations.
+
+[MIT](LICENSE) · [Components](THIRD_PARTY.md)
