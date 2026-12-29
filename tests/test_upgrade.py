@@ -57,6 +57,137 @@ class Upgrade(unittest.TestCase):
             self.go.wait(3)
         return prompt+'-result',None
 
+    def test_confirmations_are_bound_to_file_and_revision(self):
+        original=self.op('state')
+        for op in ('clear','remove'):
+            with self.assertRaisesRegex(Problem,'changed'):
+                self.op(op,file=self.second,revision=original['revision'])
+        self.op('alias',alias='Revised name')
+        with self.assertRaisesRegex(Problem,'changed'):
+            self.op('pair',selectionStamp=original['selectionStamp'])
+        with self.assertRaisesRegex(Problem,'changed'):
+            self.op('clear',revision=original['revision'])
+        self.assertIsNone(self.app.pairing)
+        self.assertEqual(len(self.app.files),2)
+
+    def test_receipt_settlement_closes_late_submissions(self):
+        request=secrets.token_hex(16)
+        ticket=self.op('prepare',request=request)
+        self.assertEqual(self.op('receipt',request=request)['id'],'')
+        with self.assertRaisesRegex(Problem,'changed'):
+            self.op('settle',file=self.second,request=request)
+        self.assertEqual(self.op('settle',request=request)['id'],'')
+        with self.assertRaisesRegex(Problem,'changed'):
+            self.submit(request=request,tool='local',mode='inspect',**ticket)
+        self.assertFalse(self.app.jobs)
+        new=self.op('prepare',request=request)
+        self.assertNotEqual(ticket,new)
+        with self.assertRaisesRegex(Problem,'changed'):
+            self.submit(request=request,tool='local',mode='inspect',**ticket)
+        task=self.submit(request=request,tool='local',mode='inspect',**new)
+        self.wait()
+        self.assertEqual(self.op('settle',request=request)['id'],task)
+        self.assertEqual(self.submit(request=request,tool='local',mode='inspect',**new),task)
+        self.assertEqual(len(self.app.jobs),1)
+
+    def test_reservations_expire_and_are_revoked(self):
+        phone=self.phone()
+        key=secrets.token_hex(16)
+        self.op('prepare',phone,request=key)
+        self.assertTrue(self.app.reservations)
+        self.op('logout',phone)
+        self.assertFalse(self.app.reservations)
+        with patch('relay.time.monotonic',return_value=10):
+            permit=self.op('prepare',request=key)
+        with patch('relay.time.monotonic',return_value=101):
+            with self.assertRaisesRegex(Problem,'changed'):
+                self.submit(request=key,tool='local',mode='inspect',**permit)
+        self.assertFalse(self.app.reservations)
+
+    def test_secondary_changed_after_review_rejects_entire_set(self):
+        ids=list(self.app.files)
+        versions=self.op('versions')['versions']
+        self.app.files[self.second].write_bytes(b'new contents')
+        with patch('assistants.invoke') as run:
+            with self.assertRaisesRegex(Problem,'changed'):
+                self.submit(files=ids,versions=versions)
+            run.assert_not_called()
+        self.assertFalse(self.app.jobs)
+
+    def test_pasted_utf8_marker_undo_single_and_group(self):
+        for path in self.app.files.values():
+            path.write_bytes(b'original\r\n')
+        for several in (False,True):
+            options={}
+            picks=[0]
+            if several:
+                options=dict(files=list(self.app.files),versions=self.op('versions')['versions'])
+                picks={k:[0] for k in self.app.files}
+            k=self.submit('original',tool='local',mode='replace',other='\ufeffdraft',**options)
+            self.wait()
+            self.op('apply',task=k,picks=picks)
+            self.assertEqual(self.app.files[self.file].read_bytes(),b'\xef\xbb\xbfdraft\r\n')
+            self.op('undo',task=k)
+            for path in self.app.files.values():
+                self.assertEqual(path.read_bytes(),b'original\r\n')
+
+    def test_failed_replace_removes_own_scratch_only(self):
+        sentinel=self.home/'.relay-existing'
+        sentinel.write_bytes(b'unrelated')
+        path=self.app.files[self.file]
+        before=path.read_bytes()
+        k=self.submit('new text',tool='local',mode='append')
+        self.wait()
+        with patch('workspace.os.replace',side_effect=PermissionError()):
+            with self.assertRaisesRegex(Problem,'write'):
+                self.op('apply',task=k,picks=[0])
+        self.assertEqual(path.read_bytes(),before)
+        self.assertEqual(list(self.home.glob('.relay-*')),[sentinel])
+        self.assertEqual(sentinel.read_bytes(),b'unrelated')
+
+    def test_commit_failure_keeps_actual_file_effect(self):
+        k=self.submit('new line',tool='local',mode='append')
+        self.wait()
+        save=self.app.save
+        def unavailable(job):
+            if job['status'] in ('applied','undone'):
+                raise sqlite3.OperationalError('fixture')
+            save(job)
+        for action,status in [('apply','applied'),('undo','undone')]:
+            with patch.object(self.app,'save',side_effect=unavailable):
+                with self.assertRaisesRegex(Problem,'stored_'+action):
+                    self.op(action,task=k,picks=[0])
+            detail=self.op('state',task=k)['details'][0]
+            self.assertEqual((detail['status'],detail['effect']),('unsaved',status))
+            with patch('relay.replace') as write:
+                self.op('retrySave',task=k)
+                write.assert_not_called()
+            self.assertEqual(self.app.jobs[k]['status'],status)
+
+    def test_register_interrupted_note_preserves_original(self):
+        with patch.object(self.app,'add_file',side_effect=sqlite3.OperationalError('fixture')):
+            with self.assertRaisesRegex(Problem,'orphan'):
+                self.op('note',name='Entry',text='original')
+        with self.assertRaisesRegex(Problem,'orphan'):
+            self.op('note',name='Entry',text='duplicate')
+        with self.assertRaisesRegex(Problem,'denied'):
+            self.op('note',self.phone(),name='Entry',registerExisting=True)
+        key=self.op('note',name='Entry',registerExisting=True)['file']
+        self.assertEqual(self.app.files[key].read_bytes(),b'original')
+
+    def test_revoking_queue_blocker_releases_independent_file(self):
+        phone=self.phone(ai=True,files=list(self.app.files))
+        with patch('assistants.run',side_effect=self.fake):
+            self.submit('hold')
+            group=self.submit('both',phone,files=list(self.app.files),versions=self.op('versions')['versions'])
+            independent=self.submit('other',file=self.second)
+            self.assertEqual(self.app.jobs[independent]['status'],'queued')
+            self.op('logout',phone)
+            self.assertEqual(self.app.jobs[group]['status'],'cancelled')
+            self.assertIn(self.app.jobs[independent]['status'],('running','done'))
+            self.go.set()
+            self.wait()
+
     def test_exact_numbers_and_strings(self):
         raw='{"c":0.1234567890123456789,"a":[-0.01E+6,{"x":"[]:,\\\""}]}'
         out=local_action('format',raw,'','','.json')[1]
@@ -99,6 +230,15 @@ class Upgrade(unittest.TestCase):
         self.assertNotIn('dept-',str(labels))
         self.assertNotEqual(labels[0]['name'],labels[1]['name'])
         self.assertEqual(labels,self.op('state',phone,lang='en')['files'])
+        versions=self.op('versions',phone,file=keys[0])['versions']
+        task=self.submit(file=keys[0],tool='local',mode='inspect',files=keys,versions=versions)
+        self.wait()
+        for lang in ('zh','en'):
+            report=self.op('state',phone,file=keys[0],lang=lang,task=task)['details'][0]['answer']
+            for key in keys:
+                self.assertIn(key[:8],report)
+            self.assertNotIn('dept-',report)
+            self.assertNotIn('Alpha',report)
 
     def test_same_name_export_keeps_id_for_a_subset(self):
         import base64, io, zipfile

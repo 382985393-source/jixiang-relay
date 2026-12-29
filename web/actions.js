@@ -75,6 +75,21 @@ function resultButtons(t,act){
   return t.status==='partial'?act('resolve',tr('结束核对','Finish review'),'solid'):act('retrySave',tr('仅重存结果','Retry save only'),'solid')
 }
 
+async function saveNote(){
+  const name=$('noteName').value.trim(),text=$('noteBody').value
+  try{
+    const r=await api('note',{name,text})
+    return focusTask('',r.file)
+  }catch(e){
+    if(e!=='orphan')throw e
+    const warning=tr('磁盘已有这份便笺，重新登记将保留磁盘内容。当前输入不会覆盖原件。','Register the existing note without overwriting its contents. Your current input will not be saved.')
+    const label=tr('登记已有便笺','Register existing note')
+    return confirmBox(label,name+'.md\n'+warning,label,async()=>{
+      const r=await api('note',{name,registerExisting:true})
+      return focusTask('',r.file)
+    })
+  }
+}
 function trQueue(){return tr('加入队列','Queue task')}
 function aliasButton(){return entry('alias',tr('文件别名','File alias'),S.files.find(x=>x.id===file)?.code||'','file')}
 function confirmAssistant(args,submit){

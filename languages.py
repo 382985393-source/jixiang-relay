@@ -21,7 +21,7 @@ def asset(name, english=False):
                   .replace('/manifest.json','/en/manifest.json')
                   .replace('href="/en/" lang="en">EN', 'href="/" lang="zh-CN">ZH')
                   .replace('即象随行 · Jixiang Relay', 'Jixiang Relay')
-                  .replace('JIXIANG RELAY</small>', '0.6.0</small>'))
+                  .replace('JIXIANG RELAY</small>', '0.6.1</small>'))
     if name == 'manifest.json':
         source = (source.replace('即象随行 · Jixiang Relay', 'Jixiang Relay')
                   .replace('"start_url": "/"', '"start_url": "/en/"'))

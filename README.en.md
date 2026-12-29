@@ -2,9 +2,11 @@
 
 Review changes from your phone while the files stay on your computer. Submit a task to a local coding assistant, select individual changes, download a ZIP of the proposed results or save them and undo the write.
 
-**0.6.0 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
+**0.6.1 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
 
-Download the Windows portable ZIP or Android preview APK from GitHub Releases v0.6.0. Check the file digests first. Physical devices, off-site access and notification delivery are unverified.
+[Download the 0.6.1 prerelease](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.6.1) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
+
+**Upgrading**　Check outstanding tasks and save any results still in memory. Stop the old desktop service, keep the same data directory, launch the new version and refresh open tabs. Update Android to 0.6.1 and pair again. Older clients need an update before they can submit.
 
 ## Quick start
 
@@ -24,11 +26,11 @@ Open the [English desktop](http://127.0.0.1:18764/en/) or [中文](http://127.0.
 3. Choose an assistant. **Chat** asks a question and **Edit** requests proposed file contents. Check the consent prompt before sending. Follow-ups use at most four AI turns from the last twelve records on the selected branch. Each turn includes up to 600 prompt characters and 1,200 reply characters. New tasks omit past messages. Multi-file tasks start independently.
 4. Choose **Multiple files** or the layers icon, then select two to six files. Local actions include exact replacement, formatting and inspection. An AI request includes all selected files in one call, with a combined limit of 100,000 serialized bytes.
 5. Open **Review** to see proposals for authorized files. In a phone browser, open the top-left menu first. Select changes individually. Review the resulting files before saving. **Download ZIP** exports only the selected results without changing the computer originals. Duplicate filenames show stable short IDs. ZIP exports use the same IDs for folders. Use **Settings → File alias** on desktop to assign a label.
-6. Restarting retains history. Interrupted calls stay stopped. Unsent drafts are lost on navigation.
+6. Restarting retains history. Interrupted calls stay stopped. Each page keeps up to 24 drafts in memory, separated by file and conversation. Refreshing or closing the page or removing a file can discard drafts.
 
 ## Native Android client
 
-1. Check `JixiangRelay-0.6.0-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
+1. Check `JixiangRelay-0.6.1-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
 2. Keep the computer awake. Join a shared trusted LAN or connect both devices to the same existing Tailscale network. Open **Pair phone → Android** and select an address the phone can reach. When away, select the connected private network. No Serve, domain or manual port entry is required.
 3. Select files. Save, undo and AI access are off by default. Choose **Start & show QR**. Within two minutes use **Scan QR code** on the phone. Only scan your own computer’s code. If you decline camera access, choose a locally stored image. Avoid cloud photo sync.
 4. Try **New task → Inspect**. Select multiple files to format them together. In **Tasks**, select changes, preview, export and, when authorized, save and undo. **Files** lists only approved content. AI requests require confirmation and may incur charges.
@@ -36,6 +38,8 @@ Open the [English desktop](http://127.0.0.1:18764/en/) or [中文](http://127.0.
 6. For a remembered session, select **Enable alerts** in the top-right menu. On Android 13 and later, grant notification permission. Android schedules a local check roughly every 15 minutes or later. Alerts omit task content. Battery restrictions, connectivity, force stop or phone reboot may interrupt reminders. Reopen **Tasks** to check current results.
 
 Direct mode temporarily opens one TLS port for the phone on the selected private IPv4 address. It closes when no direct QR or authorized Android session remains. If the connection fails, verify network isolation, firewall rules, access policy and both clocks. Keep the firewall on and the service off the public internet. See the [build instructions](android/README.md).
+
+When Android detects a lost connection it hides files, tasks and confirmation dialogs until it can verify access again. It checks all selected file versions before showing the send confirmation. Review any changes before submitting again.
 
 ## Pair a phone browser
 
@@ -64,7 +68,11 @@ Choose **Pair phone**, select a connection method, then select files and permiss
 
 ## Submission and recovery
 
-On a lost response the tab checks the submitted request ID without resending. Saving checks all selected versions first. On partial failure, the service attempts to restore completed writes that still match its output. If saving a result fails, free space and use **Retry save only** on desktop. Keep the service running while results are in memory. For **Check files**, export originals and restore only unchanged outputs. Reconcile external edits manually. **Finish review** keeps files as they are. Undo checks all files saved together. Removing a file or clearing its history also removes related group tasks and undo records.
+Each submission uses a single-use reservation valid for 90 seconds. If the response is lost, the tab checks the request ID without resending. After repeated misses, the computer checks once more and cancels any unused reservation. Check history before sending again.
+
+ Saving checks all selected versions first. On partial failure, the service attempts to restore completed writes that still match its output. If files were saved or restored but the task record failed, check disk space and permissions and use **Retry save only** on desktop. This saves only the record without another write or assistant call. Keep the service running while results are in memory. For **Check files**, export originals and restore only unchanged outputs. Reconcile external edits manually. **Finish review** keeps files as they are. Undo checks all files saved together. Removing a file or clearing its history also removes related group tasks and undo records.
+
+If registering a new note fails, enter the same name on desktop and choose **Register existing note**. This preserves the disk copy and ignores new input. Review the selection again if it changes during pairing, history clearing or file removal.
 
 ## Tools and limits
 

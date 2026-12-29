@@ -17,7 +17,10 @@ async function openGroup(chosen=[]){
     if(!desk)return notice('请在电脑上重新配对，并勾选多个文件。')
     return dialog('多文件任务',`<p class="note">先添加第二个工作文件。</p>${entry('add','添加本机文件','可一次添加 6 个','folder')}${entry('note','新建便笺','','plus')}`)
   }
-  versions=(await api('versions',{file})).versions
+  const anchor=file,stamp=S.selectionStamp
+  const info=await api('versions',{file:anchor})
+  if(!matchesView()||file!==anchor||stamp!==S.selectionStamp)throw 'changed'
+  versions=info.versions
   const options=tool==='local'?['replace','format','inspect']:['ask','edit']
   const selected=options.includes(mode)?mode:options[0]
   dialog('多文件任务',`<div class="line"><strong>${labels[tool]}</strong><div class="grow"></div>
@@ -45,11 +48,12 @@ async function submitGroup(){
     version:versions[file],tool,mode:m,prompt,other:m==='replace'?$('groupOther').value:'',
     enqueue:true,consent:tool!=='local',request:crypto.randomUUID().replaceAll('-','')}
   const send=async()=>{
-    if(sending)return
+    if(sending||!matchesView()||args.file!==file||!online)return
     closeDialog();sending=true;renderControls()
     try{
       const result=await trackedSubmit(args)
-      resetDraft();filter='all';$('search').value=''
+      if(!acceptReceipt(result.id))return
+      filter='all';$('search').value=''
       await focusTask(result.id,args.file)
     }finally{sending=false;if(S)renderControls()}
   }
@@ -97,22 +101,45 @@ async function exportGroup(){
   link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(data.zip),x=>x.charCodeAt(0))],{type:'application/zip'}))
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
 }
-let toVerify
+let toVerify,sentDraft
 try{toVerify=JSON.parse(sessionStorage.getItem('lastSent')||'null')}catch{}
 function markReceipt(entry){
   toVerify=entry
+  if(!entry)sentDraft=undefined
   try{entry?sessionStorage.setItem('lastSent',JSON.stringify(entry)):sessionStorage.removeItem('lastSent')}catch{}
   $('receipt').hidden=!entry
   $('receipt').textContent=entry?'正在核对电脑是否收到任务，暂不重发。':''
 }
+// Only the original, unchanged editor can be cleared by a late reply.
+// The draft reference stays in memory. The tab stores only opaque IDs and flags.
+function acceptReceipt(id){
+  const ref=toVerify
+  if(!ref||id!==ref.id)return false
+  const view=ref.origin||ref.file+'/'
+  const unedited=drafts.get(view)===sentDraft
+  if(unedited&&!ref.keep)drafts.delete(view)
+  if((draftKey()!==view&&!(task===id&&file===ref.file))||!unedited){
+    markReceipt(null)
+    notice('电脑已收到原任务，未重复提交。')
+    return false
+  }
+  return true
+}
 async function trackedSubmit(args){
   if(toVerify)throw 'verify'
-  markReceipt({file:args.file,request:args.request})
+  const view=draftKey(),channel=S.channel,original=drafts.get(view)
+  const ticket=await api('prepare',{file:args.file,request:args.request})
+  if(!matchesView()||view!==draftKey()||channel!==S.channel||args.file!==file)throw 'changed'
+  args.reservation=ticket.reservation
+  sentDraft=original
+  const keep=!args.files&&['format','inspect'].includes(args.mode)
+  markReceipt({file:args.file,request:args.request,misses:0,origin:view,keep})
   try{
     const r=await api('submit',args)
+    if(toVerify?.request!==args.request)return r
     markReceipt({...toVerify,id:r.id});return r
   }catch(e){
-    if(e!=='network')markReceipt(null)
+    if(e!=='network'&&toVerify?.request===args.request)markReceipt(null)
     throw e
   }
 }
@@ -121,15 +148,18 @@ async function checkReceipt(){
   checking=true
   try{
     const saved=toVerify
-    const r=saved.id?saved:await api('receipt',saved)
+    const finalCheck=(saved.misses||0)>=2
+    const r=saved.id?saved:await api(finalCheck?'settle':'receipt',{file:saved.file,request:saved.request})
     if(saved!==toVerify)return
     const target=saved.file
     if(r.id){
       markReceipt({...saved,id:r.id})
-      resetDraft();await focusTask(r.id,target)
+      if(!acceptReceipt(r.id))return
+      await focusTask(r.id,target)
       if(online&&!toVerify)notice('电脑已收到原任务，未重复提交。')
-    }else{markReceipt(null);notice('没有查到任务，请核对记录后决定是否重发。')}
-  }catch(e){if(e!=='network')markReceipt(null)}
+    }else if(finalCheck){markReceipt(null);notice('没有查到任务，请核对记录后决定是否重发。')}
+    else markReceipt({...saved,misses:(saved.misses||0)+1})
+  }catch(e){if(e==='denied'||e==='file')markReceipt(null)}
   finally{checking=false;if(S)renderControls()}
 }
 

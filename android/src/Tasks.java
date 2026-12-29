@@ -61,6 +61,8 @@ abstract class Tasks extends Shell {
     byte[] download;
     AlertDialog sheet;
     abstract void resetDraft();
+    abstract boolean editing();
+    abstract void updateWhileTyping();
     abstract void clearPicks();
     abstract void home();
     void current(){if(!isFinishing()&&!isDestroyed())render();}
@@ -88,6 +90,12 @@ abstract class Tasks extends Shell {
     String error(String why){
         switch(why){
             case "revoked":return t("电脑已断开本次配对，请重新扫码。","Session ended. Pair again.");
+            case "storage":return t("请在电脑重存记录，勿重复提交。","Retry saving the record on desktop. Do not submit again.");
+            case "stored_apply":return t("原件已写入，请在电脑仅重存记录。","Files saved. Retry only the record on desktop.");
+            case "stored_undo":return t("原件已还原，请在电脑仅重存记录。","Files restored. Retry only the record on desktop.");
+            case "stored_partial":return t("请先在电脑重存记录，再核对部分写入。","Save the record on desktop before checking partial writes.");
+            case "cleanup":return t("请在电脑检查原件目录的临时文件。","Check the original folder for temporary files on desktop.");
+            case "upgrade":return t("请将电脑端和手机端更新到同一版本。","Update both devices to the same version.");
             case "vault":return t("无法保存或恢复配对，请检查设备安全设置。","Cannot save or restore pairing. Check device security.");
             case "alerts":return t("无法开启提醒，请检查系统通知设置。","Cannot enable alerts. Check system notification settings.");
             case "check_first":return t("请先核对前一项任务。","Check the previous task first.");
@@ -116,21 +124,27 @@ abstract class Tasks extends Shell {
             default:return t("操作未完成，请检查内容后重试。","Action failed. Check your input and try again.");
         }
     }
+    void hidePrivateViews(){
+        download=null;
+        if(popup!=null)popup.dismiss();
+        if(sheet!=null)sheet.dismiss();
+        popup=sheet=null;
+    }
     void handleError(String code){
         if(client!=null && (code.equals("revoked")||code.equals("trust")||code.equals("expired"))){
             forget();
         }
         lastError=error(code);
         if(client!=null&&code.equals("network")){
-            offline=true;failures=Math.min(5,failures+1);
+            offline=true;state=null;hidePrivateViews();failures=Math.min(5,failures+1);
         }
         if(client==null||offline){current();return;}
         toast(lastError);
-        if(code.equals("changed")||code.equals("denied")||code.equals("pending"))read(true);
+        if(code.equals("changed")||code.equals("denied")||code.equals("pending")||code.startsWith("stored_"))read(true);
     }
     void indicate(){
         if(progress!=null)progress.setVisibility(busy?View.VISIBLE:View.INVISIBLE);
-        if(status!=null)status.setText(client==null?(busy?t("连接中…","Connecting…"):"0.6.0"):
+        if(status!=null)status.setText(client==null?(busy?t("连接中…","Connecting…"):"0.6.1"):
             offline?t("正在重连","Reconnecting"):t("电脑在线","Connected"));
     }
     void schedule(){
@@ -139,8 +153,7 @@ abstract class Tasks extends Shell {
     }
     final Runnable poll=()->{
         if(!busy&&foreground&&client!=null){
-            if(sheet!=null&&sheet.isShowing())schedule();
-            else read(false);
+            read(false);
         }
     };
     void read(boolean full){
@@ -176,11 +189,15 @@ abstract class Tasks extends Shell {
             }
             if(data.optBoolean("same"))return;
             int y=viewport==null?0:viewport.getScrollY();
+            boolean typing=!full&&receipt==null&&state!=null&&pane==0&&editing()
+                &&file.equals(data.optString("file"))&&state.optBoolean("ai")==data.optBoolean("ai")
+                &&(task.isEmpty()||data.optJSONArray("details").length()>0);
             state=data;file=data.optString("file");deadline=data.optLong("until");
             if(!saved.isEmpty()&&(!state.optBoolean("remember")||!Vault.current(this,saved))){
                 Vault.erase(this,saved);saved="";
             }
             if(!task.isEmpty()&&data.optJSONArray("details").length()==0)task="";
+            if(typing){updateWhileTyping();return;}
             current();
             if(!full&&pane!=0&&receipt==null)viewport.post(()->viewport.scrollTo(0,y));
         });
@@ -189,8 +206,7 @@ abstract class Tasks extends Shell {
         timer.removeCallbacks(poll);
         Vault.erase(this,saved);saved="";deadline=0;
         client=null;state=null;file=task=lastError="";pane=0;offline=false;failures=0;
-        download=null;resetDraft();clearPicks();
-        if(sheet!=null)sheet.dismiss();
+        hidePrivateViews();resetDraft();clearPicks();
     }
     void changeLanguage(){
         en=!en;setTitle(title());if(client!=null)client.english=en;
@@ -206,7 +222,7 @@ abstract class Tasks extends Shell {
         if(kept)items.add(alerts?t("关闭结果提醒","Disable alerts"):t("开启结果提醒","Enable alerts"));
         String[] opts=items.toArray(new String[0]);
         String info=deadline==0?"":t("\n有效至 ","\nExpires ")+expiry();
-        new AlertDialog.Builder(this).setTitle(title()+" 0.6.0"+info).setItems(opts,(d,i)->{
+        popup=new AlertDialog.Builder(this).setTitle(title()+" 0.6.1"+info).setItems(opts,(d,i)->{
             if(i==0)read(true);
             if(i==1)confirm(opts[i],t("断开后需重新扫码。","Scan a new code to reconnect."),opts[i],()->{
                 if(offline){forget();current();toast(t("请在电脑撤销设备","Also revoke the phone on your computer"));return;}
@@ -234,7 +250,7 @@ abstract class Tasks extends Shell {
         license(s,"Jixiang-LICENSE.txt");
         s.append("\n").append(t("扫码组件","QR reader")).append(" · ZXing Core 3.5.4\nCopyright ZXing authors\n");
         license(s,"ZXing-LICENSE.txt");
-        new AlertDialog.Builder(this).setTitle(title()+" 0.6.0 · MIT").setMessage(s.toString()).setPositiveButton(t("关闭","Close"),null).show();
+        new AlertDialog.Builder(this).setTitle(title()+" 0.6.1 · MIT").setMessage(s.toString()).setPositiveButton(t("关闭","Close"),null).show();
     }
     void scan(){
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)

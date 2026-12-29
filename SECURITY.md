@@ -12,6 +12,9 @@
 - 多文件写入逐个替换，无法保证断电或磁盘故障时原子提交。出现「需核对」意味着可能只完成了一部分，请先核对所有原件。已发生外部修改的文件不会被自动恢复。不要把应用的撤销功能作为独立备份。
 - 重连核对只在当前浏览器会话内使用随机请求标识。关闭标签、撤销配对或服务重启后，请手动核对任务记录，不要盲目重发。
 
+- 提交凭据由电脑在内存中保留至多 90 秒，与会话、文件和请求绑定。核对结束会关闭尚未使用的凭据。网页草稿只在页面内存中，回执信息只含随机编号和状态。电脑检测到撤销时立即停止该设备的新请求。手机要等到下次联网检查或检测到失联才会隐藏之前显示的内容。
+- 多文件任务遇到同名文件时，助手输入和本机检查结果会附加短编号，供用户辨认。文件别名和所在目录不随该标签发送。提交前仍需检查文件正文中是否有敏感内容。
+
 ## Security and data
 
 - Use a trusted single-user computer. Other local processes may reach the desktop listener. Never proxy it. Forward only the phone listener within a private network you control. For HTTPS preserve the host and origin.
@@ -21,6 +24,9 @@
 - The app does not run proposed code. CLI tools receive the selected files, prompt and possibly recent conversation excerpts through standard input. They may access the network, charge your account, store history or use plugins. Verify the tool and its settings before allowing AI access. Normal replies may include sensitive content.
 - Writes check the current version and replace each file using a temporary file in the same directory. Keep independent backups. A power loss or disk failure can interrupt a group write. If you see **Check files**, inspect all originals. Recovery skips newer external changes. Undo covers content only. Timestamps, permissions, special metadata and external effects may differ. Temporary files can remain after failure.
 - Device grants expire on restart. The browser stores a random submission ID in this tab to check for a lost reply. Check history yourself after closing the tab, revocation or restart. Resending may create an additional paid request.
+
+- The service holds one-time submission reservations in memory for up to 90 seconds, bound to a session, file and request. Final lookup cancels unused reservations. Drafts live only in page memory. Tab receipts contain random IDs and state flags. Revocation blocks new device requests on the computer. The Android display changes on the next access check or detected disconnect.
+- Duplicate filenames in a group include short IDs in assistant input and local inspection results. These labels omit aliases and directory paths. Review the actual text for sensitive content before submitting.
 
 ## 通知与网络 / Notifications and networking
 

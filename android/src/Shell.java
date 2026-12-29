@@ -81,8 +81,9 @@ abstract class Shell extends Activity {
     }
     void heading(String s){put(text(s,24,INK,true),8);}
     void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+    AlertDialog popup;
     void confirm(String title,String msg,String action,Runnable fn){
-        new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setNegativeButton(t("取消","Cancel"),null)
+        popup=new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setNegativeButton(t("取消","Cancel"),null)
             .setPositiveButton(action,(d,w)->fn.run()).show();
     }
     void page(boolean connected,int page){
@@ -90,7 +91,7 @@ abstract class Shell extends Activity {
         ImageView icon=new ImageView(this);icon.setImageResource(R.drawable.elephant);
         bar.addView(icon,dp(38),dp(38));
         LinearLayout id=column();
-        id.addView(text(title(),17,INK,true));status=text("0.6.0",12,MUTED,false);id.addView(status);
+        id.addView(text(title(),17,INK,true));status=text("0.6.1",12,MUTED,false);id.addView(status);
         share(bar,id,10);
         Button language=button(en?"中文":"EN",false,this::changeLanguage);
         language.setBackgroundResource(android.R.drawable.list_selector_background);

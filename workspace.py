@@ -83,21 +83,41 @@ def digest(text, bom):
     return hashlib.sha256(bytes([bom]) + text.encode('utf8')).hexdigest()
 
 
+def written_digest(text, bom):
+    """Match read() when pasted text itself starts with a UTF-8 signature."""
+    if not bom and text.startswith('\ufeff'):
+        return digest(text[1:], True)
+    return digest(text, bom)
+
+
 def replace(path, expected, content, bom):
     clean(content)
     require(len(content.splitlines()) <= 1600 and len(content.encode()) + 3 * bom <= LIMIT, 'size')
     require(digest(*read(path)) == expected, 'changed')
     temp = path.with_name('.relay-' + secrets.token_hex(12))
+    owned = None
     try:
         with temp.open('xb') as f:
+            owned = os.fstat(f.fileno())
             f.write(content.encode('utf-8-sig' if bom else 'utf-8'))
             f.flush()
             os.fsync(f.fileno())
         os.chmod(temp, stat.S_IMODE(path.stat().st_mode))
         require(digest(*read(path)) == expected, 'changed')
         os.replace(temp, path)
+        owned = None
     except OSError:
-        raise Problem('write')
+        raise Problem('write') from None
+    finally:
+        if owned is not None:
+            try:
+                # Never remove an existing file or a different object substituted at this name.
+                require(os.path.samestat(owned, temp.lstat()), 'cleanup')
+                temp.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                raise Problem('cleanup') from None
 
 
 def linesep(text):

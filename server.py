@@ -36,7 +36,8 @@ HEADERS = [('Cache-Control', 'no-store'), ('Referrer-Policy', 'no-referrer'),
             "frame-ancestors 'none'; form-action 'none'; img-src 'self' data:; connect-src 'self'")]
 CODES = set('input size encoding sensitive path file write invalid_json nomatch reply timeout assistant '
             'cancelled missing origin limit exists expired wrong denied changed busy last disconnect invalid_python '
-            'partial selection group_size push push_host busy_push no_interface direct storage no_format check_first'.split())
+            'partial selection group_size push push_host busy_push no_interface direct storage no_format check_first '
+            'cleanup orphan stored_apply stored_undo stored_partial upgrade'.split())
 
 
 def qr(url):
@@ -67,7 +68,7 @@ def handler(app, port, desk, shutting_down, bound=''):
                         'HTTP_X_FORWARDED_HOST', 'HTTP_X_REAL_IP', 'HTTP_TAILSCALE_USER_LOGIN')), 'denied')
             if env['REQUEST_METHOD'] == 'GET':
                 if path == '/health':
-                    return send(dict(relay=1, desk=desk, version='0.6.0'))
+                    return send(dict(relay=1, desk=desk, version='0.6.1'))
                 english = path.startswith('/en/')
                 if english:
                     path = path[3:]
@@ -106,6 +107,10 @@ def handler(app, port, desk, shutting_down, bound=''):
                     shutting_down.set()
                 return send({})
             require(not shutting_down.is_set(), 'busy')
+            if desk and op in ('pair','direct'):
+                require(params.get('selectionStamp'), 'upgrade')
+            if op == 'submit' and params.get('tool') in ('codex','claude','dsh','local'):
+                require(params.get('reservation'), 'upgrade')
             if op == 'diagnose':
                 require(desk, 'denied')
                 return send(connection.diagnose(app.guest_port))

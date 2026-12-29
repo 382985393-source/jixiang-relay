@@ -161,9 +161,13 @@ public final class Client {
     public synchronized String submit(JSONObject body) throws Failure{
         if(pending!=null)throw new Failure("pending");
         String ref=UUID.randomUUID().toString().replace("-","");
-        pending=obj("op","receipt","request",ref,"file",body.optString("file"));
+        String file=body.optString("file");
+        JSONObject permit=call(obj("op","prepare","file",file,"request",ref));
+        String reservation=permit.optString("reservation");
+        if(reservation.isEmpty())throw new Failure("upgrade");
+        pending=obj("op","receipt","request",ref,"file",file);
         try{
-            body.put("op","submit");body.put("request",ref);
+            body.put("op","submit");body.put("request",ref);body.put("reservation",reservation);
             persist(); // Record the lookup key before sending. Never persist the prompt.
             JSONObject ack=call(body);
             String id=ack.optString("id");
@@ -183,6 +187,13 @@ public final class Client {
         if(pending==null)return null;
         JSONObject request=pending;
         JSONObject result=call(request);
+        if(result.optString("id").isEmpty()){
+            try{Thread.sleep(350);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new Failure("network");}
+            result=call(request);
+        }
+        if(result.optString("id").isEmpty()){
+            result=call(obj("op","settle","request",request.optString("request"),"file",request.optString("file")));
+        }
         return obj("id",result.optString("id"),"file",request.optString("file"));
     }
     synchronized void acknowledge() throws Failure {

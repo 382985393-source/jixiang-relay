@@ -1,6 +1,6 @@
 """On-demand Android HTTPS tests. All network activity stays on loopback."""
 import base64
-from http.client import HTTPSConnection
+from http.client import HTTPSConnection, HTTPMessage
 from io import BytesIO
 import json
 from pathlib import Path
@@ -96,6 +96,28 @@ class DirectTests(unittest.TestCase):
             self.assertEqual(self.request('login',headers=extra,code=self.proof)[0],403)
         with self.assertRaisesRegex(Problem,'expired'):
             self.app.login(self.proof,'')
+        self.assertEqual(self.request('login',code=self.proof)[0],200)
+
+    def test_complete_frame_before_origin_denial(self):
+        # Emulate the request stream without reading from an external device.
+        for size,read,status in [('2',2,403),('8',2,400),('24001',0,400)]:
+            req=object.__new__(direct.PhoneRequest)
+            req.path='/api'
+            req.headers=HTTPMessage()
+            req.headers['Content-Length']=size
+            req.rfile=BytesIO(b'{}')
+            errors=[]
+            req.send_error=errors.append
+            req.do_POST()
+            self.assertEqual(errors,[status])
+            self.assertEqual(req.rfile.tell(),read)
+
+    def test_stale_pair_dialog_preserves_another_pending_code(self):
+        stamp=self.app.selection_stamp()
+        self.app.handle(dict(file=self.file,op='alias',alias='updated'),'desk')
+        self.ticket(selectionStamp=self.app.selection_stamp())
+        with self.assertRaisesRegex(Problem,'changed'):
+            self.ticket(selectionStamp=stamp)
         self.assertEqual(self.request('login',code=self.proof)[0],200)
 
     def test_expiry_releases_address(self):

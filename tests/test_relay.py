@@ -146,7 +146,7 @@ class Case(unittest.TestCase):
         self.assertNotIn(str(self.path), str(s))
         with self.assertRaisesRegex(Problem, 'denied'):
             self.op('submit', actor, file=key)
-        self.op('remove', file=key)
+        self.op('remove', file=key, revision=self.op('state',file=key)['revision'])
         self.assertEqual(other.read_text(), 'OTHER_DEVICE')
 
     def test_sensitive_files(self):
@@ -323,7 +323,7 @@ class Case(unittest.TestCase):
         origin = 'https://relay.example.org'
         for lang, route in (('en', '/en/'), ('zh', '/')):
             with patch('server.qr', return_value='image') as encoder:
-                request = dict(op='pair', file=self.file, url=origin, lang=lang)
+                request = dict(op='pair', selectionStamp=self.app.selection_stamp(), file=self.file, url=origin, lang=lang)
                 status, _, ticket = self.request(True, request)
                 self.assertEqual(status, '200 OK')
                 self.assertEqual(encoder.call_args.args[0].split('#')[0], origin+route)
@@ -335,7 +335,7 @@ class Case(unittest.TestCase):
 
     def test_api_private_https(self):
         origin = 'https://relay.example.org'
-        p = self.request(True, dict(op='pair', file=self.file, url=origin))[2]
+        p = self.request(True, dict(op='pair', selectionStamp=self.app.selection_stamp(), file=self.file, url=origin))[2]
         self.assertTrue(p['qr'].startswith('data:image/png'))
         self.assertNotIn('proof', p)
         host = origin[8:]

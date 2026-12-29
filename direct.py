@@ -2,6 +2,7 @@
 import base64
 import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import ipaddress
 import os
 from pathlib import Path
@@ -90,6 +91,12 @@ class PhoneRequest(BaseHTTPRequestHandler):
         fields = ('Host', 'Origin', 'Cookie', 'X-Relay', 'X-Relay-Origin', 'Content-Type')
         if any(len(self.headers.get_all(field, []))>1 for field in fields):
             return self.send_error(400)
+        # Consume only a bounded, unambiguous frame before replying. Closing a TLS socket
+        # with a body still arriving can discard an otherwise valid denial on Windows.
+        size = int(lengths[0])
+        body = self.rfile.read(size)
+        if len(body) != size:
+            return self.send_error(400)
         native_origin = self.headers.get('X-Relay-Origin')
         if not native_origin or self.headers.get('Origin',native_origin) != native_origin:
             return self.send_error(403)
@@ -97,7 +104,7 @@ class PhoneRequest(BaseHTTPRequestHandler):
                    HTTP_ORIGIN=native_origin, HTTP_X_RELAY=self.headers.get('X-Relay'),
                    HTTP_COOKIE=self.headers.get('Cookie',''), CONTENT_TYPE=self.headers.get('Content-Type'),
                    CONTENT_LENGTH=lengths[0])
-        env['wsgi.input'] = self.rfile
+        env['wsgi.input'] = BytesIO(body)
         def respond(status, headers):
             self.send_response_only(int(status.split()[0]))
             for key,value in headers:
@@ -178,6 +185,7 @@ def pair(app, p, make_handler, stop, encode):
         require(not stop.is_set(), 'busy')
         require(p.get('file') in app.files,'file')
         live=app.direct
+        previous=app.pairing
         if live:
             require(address==live.ip,'disconnect')
             require(time.monotonic()-live.created<43200,'disconnect')
@@ -189,7 +197,8 @@ def pair(app, p, make_handler, stop, encode):
             image=encode(live.packet(ticket['proof']))
             return dict(qr=image,ticket=ticket['ticket'],until=ticket['until'])
         except Exception as err:
-            if not any(d['origin']==getattr(live,'origin',None) for d in app.devices.values()) and live:
+            still_pending = live and previous and app.pairing is previous and previous['origin']==live.origin
+            if live and not still_pending and not any(d['origin']==live.origin for d in app.devices.values()):
                 if app.pairing and app.pairing.get('origin')==live.origin:
                     app.pairing=None
                 live.close()

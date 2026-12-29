@@ -65,9 +65,13 @@ function dialog(title,html,kind='',wide=false){
   if(!$('modal').open)$('modal').showModal()
   $('modal').scrollTop=0
 }
-function closeDialog(){ui='';$('modal').close();$('panel').replaceChildren()}
+function closeDialog(){ui='';pending=undefined;$('modal').close();$('panel').replaceChildren()}
 function confirmBox(title,body,yes,action,danger=false){
-  pending=action
+  const anchor=file,selected=task,channel=S.channel
+  pending=async()=>{
+    if(!matchesView()||anchor!==file||selected!==task||channel!==S.channel)throw 'changed'
+    return action()
+  }
   dialog(title,`<p>${esc(body)}</p><div class="actions">${button('close','取消')}${button('confirm',yes,'',danger?'light danger':'solid')}</div>`,'confirm')
 }
 async function api(op,data={}){
@@ -80,7 +84,7 @@ async function api(op,data={}){
   }catch(e){throw typeof e==='string'?e:'network'}
 }
 function gate(note=''){
-  resetLink();closeDialog();S=null;task=file='';loaded='';$('app').hidden=true;$('gate').hidden=false
+  drafts.clear();restoreKey='';resetLink();closeDialog();S=null;task=file='';loaded='';$('app').hidden=true;$('gate').hidden=false
   $('code').value='';$('boot').textContent=note;$('login').hidden=desk
   pending=undefined;deadline=0;zipRequest=null;markReceipt(null);$('choices').replaceChildren();$('assistants').replaceChildren()
   $('prompt').value=$('other').value='';$('thread').replaceChildren();$('preview').replaceChildren()
@@ -97,12 +101,35 @@ async function refresh(force=false){
     online=true;connectionUp()
     if(r.same){if(reconnect)renderControls();return}
     const prev=S,changed=prev?.file!==r.file
+    const lostTarget=!!file&&file!==r.file
+    const lostThread=!!task&&!r.details.length
+    const lostSession=prev&&prev.channel!==r.channel
+    const changedSet=prev&&prev.selectionStamp!==r.selectionStamp
+    if(lostTarget||lostThread||lostSession){
+      closeDialog()
+      if(lostSession)drafts.clear()
+      else drafts.delete(draftKey())
+      restoreKey='';resetDraft()
+      notice(msg('changed'))
+    }else if(changedSet&&$('modal').open&&!['ticket','queue','alerts'].includes(ui)){
+      closeDialog();notice(msg('changed'))
+    }
     S=r;desk=r.desk;file=r.file
+    for(const [key,d] of drafts)if(!r.files.some(x=>x.id===d.file))drafts.delete(key)
     if(task&&toVerify?.id===task&&toVerify.file===file){
       if(!S.details.length)notice('没有查到任务，请核对记录后决定是否重发。')
       markReceipt(null)
     }
     if(task && !S.details.length)task=''
+    if(lostTarget||lostThread||lostSession)saveLocation()
+    if(restoreKey&&restoreKey===draftKey()){
+      const draft=drafts.get(restoreKey)
+      if(draft){
+        $('prompt').value=draft.prompt;$('other').value=draft.other
+        mode=draft.mode;tool=draft.tool
+      }
+    }
+    restoreKey=''
     if(task&&r.details.length&&prev?.details?.slice(-1)[0]?.id!==task&&!$('prompt').value){
       const last=r.details[r.details.length-1]
       tool=last.tool
@@ -142,14 +169,14 @@ function renderControls(){
   $('assistants').innerHTML=names.length?'<small>本机助手</small>'+shortcuts:''
   $('choices').innerHTML=shortcuts
   $('filename').textContent=nameOf()
-  $('multi').disabled=sending||!online||!!S.error||!!toVerify
+  $('multi').disabled=!matchesView()||sending||!online||!!S.error||!!toVerify
   $('multi').hidden=!desk&&S.files.length<2
   if(toVerify)markReceipt(toVerify)
   const nav=document.querySelector('header .mobile')
   nav.classList.toggle('hasReviews',!!S.inbox.length)
   nav.setAttribute('aria-label','任务记录，待确认 '+S.inbox.length+' 项')
   $('connect').innerHTML=ic(desk?'phone':'monitor')+(desk?(S.devices.length?`已连接 ${S.devices.length}`:'连接手机'):'已配对')
-  $('foot').innerHTML=`<button data-do="tools"><b class="dot ${online?'':'bad'}"></b><span>${online?(desk?'本机在线':'电脑在线'):'正在重连'}<small>${desk?'电脑端':'手机端'} · v0.6.0</small></span></button>${button('settings','','more','icon')}`
+  $('foot').innerHTML=`<button data-do="tools"><b class="dot ${online?'':'bad'}"></b><span>${online?(desk?'本机在线':'电脑在线'):'正在重连'}<small>${desk?'电脑端':'手机端'} · v0.6.1</small></span></button>${button('settings','','more','icon')}`
   $('foot').lastElementChild.setAttribute('aria-label','设置')
   $('stage').classList.toggle('fresh',!task)
   $('engine').innerHTML=ic(tool==='local'?'local':'bot')+labels[tool]+ic('chev')
@@ -159,11 +186,13 @@ function renderControls(){
   $('quick').innerHTML=tool==='local'?['inspect','format','replace'].map(x=>button('quick',labels[x],x,'',x)).join(''):
     ['解释这份文件','检查潜在问题','给出修改建议'].map(x=>button('preset',x,'','',''+x)).join('')
   $('safety').textContent=!online?'':S.error?msg(S.error):busy?queueHint():!S.write?'写入需要在电脑上确认。':''
-  $('quick').querySelectorAll('button').forEach(b=>b.disabled=sending||!!S.error||!online)
+  $('quick').querySelectorAll('button').forEach(b=>b.disabled=!matchesView()||!!toVerify||sending||!!S.error||!online)
   updateSend()
 }
 function updateSend(){
-  $('send').disabled=!S||sending||!online||!!toVerify||!!S.error||!$('prompt').value.trim()
+  const stale=!matchesView()
+  $('prompt').disabled=$('other').disabled=stale
+  $('send').disabled=stale||!S||sending||!online||!!toVerify||!!S.error||!$('prompt').value.trim()
 }
 const nameOf=()=>S.files.find(x=>x.id===file)?.name||''
 function filePreview(){
@@ -256,7 +285,7 @@ function settingsDialog(){
       entry('clear','清空本文件的历史','移除任务、差异和撤销记录，断开相关手机','history')+
       (S.files.length>1?entry('remove','移除当前文件','保留磁盘原件，清空此文件历史','x'):'')+
       '<hr>'+entry('shutdown','停止本机服务','手机将断开，下次可重新启动','logout'):
-      entry('logout','断开配对','','logout'))+'<hr><p class="note">即象随行 · Jixiang Relay　0.6.0</p>')
+      entry('logout','断开配对','','logout'))+'<hr><p class="note">即象随行 · Jixiang Relay　0.6.1</p>')
 }
 function historyDialog(){
   dialog('任务记录',`<div class="line">${button('new','新任务','plus','solid')}${button('all','当前文件')}${button('reviews','待确认 '+(S.inbox.length||''))}</div>${queueButton()}<nav id="mobileList"></nav><hr>${entry('settings','设置','','more')}`,'history')
@@ -268,6 +297,7 @@ function deviceDialog(){
     return
   }
   const devices=S.devices.map((d,i)=>`<div class="line"><p class="grow">${d.direct?`Android`:`手机`} ${i+1} · ${esc(d.file)}<br><span class="note">${date(d.since)} 已连接 · ${d.write?'可确认写入':'仅派活'}${d.ai?' · AI':''}</span></p>${button('revoke','断开','','light danger',d.id)}</div>`).join('')
+  pairView={file,stamp:S.selectionStamp,ids:S.files.map(x=>x.id)}
   dialog('连接手机',`${devices?devices+'<hr>':''}${transportFields()}<p class="fileline">${ic('file')}${esc(nameOf())}</p>
   <p class="note">可查看所选文件和对应历史，最多 6 个文件，12 小时后到期。</p>
   ${S.files.length>1?fileChooser(true):''}
@@ -280,6 +310,21 @@ function issue(){return createTicket()}
 function compose(next){
   mode=next;renderControls();$('prompt').focus()
 }
+// Drafts never leave this live page. A removed target cannot donate its text to the fallback file.
+const drafts=new Map()
+let restoreKey=''
+function draftKey(){return file+'/'+task}
+function matchesView(){
+  return !!S&&file===S.file&&task===(S.details.at(-1)?.id||'')
+}
+function keepDraft(){
+  if(!matchesView())return
+  const prompt=$('prompt').value,other=$('other').value
+  if(prompt||other){
+    if(drafts.size>=24&&!drafts.has(draftKey()))drafts.delete(drafts.keys().next().value)
+    drafts.set(draftKey(),{file,prompt,other,mode,tool})
+  }else drafts.delete(draftKey())
+}
 function resetDraft(){
   for(const id of ['prompt','other']){$(id).value='';$(id).style.height=''}
   mode=tool==='local'?'append':'ask'
@@ -288,27 +333,32 @@ function saveLocation(){
   try{sessionStorage.setItem('place',JSON.stringify({file,task}))}catch{}
 }
 async function focusTask(id='',target=file){
+  const from=draftKey()
   closeDialog();task=id;file=target;saveLocation()
-  if(!id)resetDraft()
-  loaded='';await refresh(true)
+  restoreKey=from!==draftKey()?draftKey():''
+  if(!restoreKey&&!id)drafts.delete(draftKey())
+  resetDraft();loaded=''
+  if(S)renderControls()
+  await refresh(true)
   if(!id&&innerWidth>790)$('prompt').focus()
 }
 function runTask(which=mode){
-  if(sending||!online||!S||S.error||toVerify)return
+  if(sending||!online||!matchesView()||S.error||toVerify)return
   const simple=['format','inspect'].includes(which)
   const prompt=simple?'':$('prompt').value.trim()
   if(!simple&&!prompt)return
   const args={file,mode:which,tool,request:crypto.randomUUID().replaceAll('-',''),version:S.version,
     enqueue:true,parent:!simple&&tool!=='local'&&task&&!S.details.some(t=>t.parts)&&!['failed','queued','cancelled','interrupted','unsaved'].includes(S.details.at(-1)?.status)?task:'',prompt:which==='replace'?$('prompt').value:prompt,
     other:which==='replace'?$('other').value:'',consent:tool!=='local'}
+  const origin=draftKey()
   const submit=async()=>{
-    if(sending||args.file!==file||!online)return
+    if(sending||!matchesView()||origin!==draftKey()||!online)return
     sending=true;renderControls()
     try{
       const r=await trackedSubmit(args)
-      if(!simple)resetDraft()
+      if(!acceptReceipt(r.id))return
       filter='all';$('search').value=''
-      await focusTask(r.id)
+      await focusTask(r.id,args.file)
     }catch(e){notice(msg(e));await refresh(true)}
     finally{sending=false;if(S)renderControls()}
   }
@@ -323,9 +373,10 @@ async function change(op,data={}){
 async function action(a,v){
   if(!S&&a!=='close')return
   if(a==='close')return closeDialog()
+  if(S&&!matchesView()&&!['retry','logout','task','choose','new','history'].includes(a))return notice(msg('changed'))
   if(['queue','openJob','alias','setAlias','restorePart','original','resolve','retrySave'].includes(a))return repairAction(a,v)
   if(linkActions.includes(a))return linkAction(a,v)
-  if(a==='confirm'){const fn=pending;closeDialog();return fn()}
+  if(a==='confirm'){const fn=pending;closeDialog();if(fn)return fn();return}
   if(a==='group')return openGroup()
   if(a==='groupSubmit')return submitGroup()
   if(a==='archive')return exportGroup()
@@ -337,10 +388,7 @@ async function action(a,v){
   if(a==='note')return dialog('新建便笺',`<input id="noteName" placeholder="名称，不含扩展名" aria-label="便笺名称" maxlength="60">
     <textarea id="noteBody" rows="5" placeholder="便笺内容" aria-label="便笺内容" maxlength="8000"></textarea>
     <div class="actions">${button('close','取消')}${button('saveNote','创建','','solid')}</div>`)
-  if(a==='saveNote'){
-    const r=await api('note',{name:$('noteName').value,text:$('noteBody').value})
-    return focusTask('',r.file)
-  }
+  if(a==='saveNote')return saveNote()
   if(a==='tools')return toolsDialog()
   if(a==='modes')return modeDialog()
   if(a==='history')return historyDialog()
@@ -369,7 +417,15 @@ async function action(a,v){
     const r=await api('add',{paths})
     await focusTask('',r.file);if(r.files.length>1)return openGroup(r.files);return
   }
-  if(a==='remove'||a==='clear')return confirmBox(a==='remove'?'移除文件':'清空历史',`「${nameOf()}」的任务和撤销记录将清空，包括涉及此文件的多文件任务，相关手机会断开。磁盘文件保留。`,'确认',async()=>{await api(a,{file});await focusTask('')},true)
+  if(a==='remove'||a==='clear'){
+    const target=file,revision=S.revision
+    return confirmBox(a==='remove'?'移除文件':'清空历史',`「${nameOf()}」的任务和撤销记录将清空，包括涉及此文件的多文件任务，相关手机会断开。磁盘文件保留。`,'确认',async()=>{
+      if(target!==file||S.revision!==revision)throw 'changed'
+      await api(a,{file:target,revision})
+      drafts.clear()
+      await focusTask('')
+    },true)
+  }
   if(a==='preview'||a==='expand')return previewDialog()
   if(a==='raw'||a==='pretty'){showCode=a==='raw';return renderPreview()}
   if(a==='download'){
@@ -426,11 +482,11 @@ document.addEventListener('click',async e=>{
   try{await action(el.dataset.do,el.dataset.v)}
   catch(err){if(S)await refresh(true);notice(msg(err))}
 })
-$('modal').addEventListener('cancel',()=>{ui='';$('panel').replaceChildren()})
+$('modal').addEventListener('cancel',()=>{ui='';pending=undefined;$('panel').replaceChildren()})
 $('search').addEventListener('input',renderList)
 for(const id of ['prompt','other']){
   $(id).addEventListener('input',e=>{
-    const n=e.target;n.style.height='auto';n.style.height=n.scrollHeight+'px';updateSend()
+    const n=e.target;keepDraft();n.style.height='auto';n.style.height=n.scrollHeight+'px';updateSend()
   })
   $(id).addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.isComposing&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!$('send').disabled)runTask()}

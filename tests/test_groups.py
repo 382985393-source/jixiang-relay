@@ -210,7 +210,7 @@ class Groups(unittest.TestCase):
     def test_remove_revokes_all_references(self):
         device=self.phone(self.keys)
         k=self.submit()
-        self.action('remove',file=self.b)
+        self.action('remove',file=self.b,revision=self.action('state',file=self.b)['revision'])
         self.assertNotIn(k,self.app.jobs)
         self.assertNotIn(device,self.app.devices)
         self.assert_originals()

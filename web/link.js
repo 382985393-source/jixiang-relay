@@ -3,10 +3,17 @@
 const tr=(zh,en)=>english?en:zh
 let stopped=false,loggingIn=false,initializing=false
 let failures=0,pollTimer=0,nextTry=0,ticketId='',transport='local',probeSeq=0,creating=false
+let pairView=null
 let lastDelivery='',loadedChannel='',alertsAtStart=false,openingAlerts=false
 const linkActions=['interfaces','transport','diagnose','alerts','openResult','markRead','localOn','localOff','pushOn','pushOff','retry']
 function linkError(code){
   return ({
+    orphan:tr('便笺已在磁盘上，可重新登记。','The note is on disk. Register it again.'),
+    cleanup:tr('写入未完成。请检查原件目录中的 .relay- 临时文件。','Save incomplete. Check the original folder for a .relay- temporary file.'),
+    stored_apply:tr('原件已写入。请在电脑仅重存记录，勿重复写入。','Files saved. Retry saving the record on desktop only.'),
+    stored_undo:tr('原件已还原。请在电脑仅重存记录，勿重复撤销。','Files restored. Retry saving the record on desktop only.'),
+    stored_partial:tr('部分文件需核对。请先在电脑重存记录。','Partial save. Retry saving the record on desktop before reviewing files.'),
+    upgrade:tr('请刷新网页或将两端更新到同一版本。','Reload the page or update both devices to the same version.'),
     storage:tr('结果未保存。请在电脑释放空间后重存，勿重复提交。','Result not saved. Free space and retry saving on the computer.'),
     check_first:tr('请先在电脑核对未完成的任务。','Check unresolved tasks on the computer first.'),
     no_format:tr('无法保证格式整理后含义不变，请改用检查文件。','Formatting skipped to protect content. Choose Inspect instead.'),
@@ -175,14 +182,18 @@ async function createTicket(){
   const url=transport==='private'?$('url').value.trim():''
   if(transport==='private'&&!url)return notice(msg('origin'))
   if(transport==='ssh'&&!$('tunnelReady').checked)return notice(tr('请先确认 SSH 转发已连接。','Confirm the tunnel first.'))
-  const args={file,files:S.files.length>1?checkedFiles():[file],url,ssh:transport==='ssh',
+  const view=pairView
+  if(!matchesView()||ui!=='devices'||!view||file!==view.file||S.selectionStamp!==view.stamp)throw 'changed'
+  const keys=view.ids.length>1?checkedFiles():[view.file]
+  if(!keys.includes(view.file)||keys.some(k=>!view.ids.includes(k)))throw 'changed'
+  const args={file:view.file,files:keys,selectionStamp:view.stamp,url,ssh:transport==='ssh',
     write:$('writeGrant').checked,ai:$('aiGrant').checked,push:!native&&$('pushGrant').checked}
   args.remember=native&&$('rememberGrant').checked
   if(native)args.address=$('adapter').value
   creating=true
   try{
     const r=await api(native?'direct':'pair',args)
-    if(ui!=='devices'||!S)return
+    if(ui!=='devices'||!S||pairView!==view)return
     ticketId=r.ticket;deadline=Date.now()+120000
     if(native){
       dialog(tr('安卓扫码连接','Pair Android'),`<div class="center"><img class="qr nativeQR" src="${r.qr}" alt="${tr('安卓一次性配对码','Android pairing QR')}">

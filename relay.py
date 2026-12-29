@@ -13,7 +13,7 @@ import connection
 import groups
 from scheduler import Scheduling, branch
 from workspace import (Problem, chunks, clean, digest, local_action, preflight,
-                       read, replace, require, selected, verify_format)
+                       read, replace, require, selected, verify_format, written_digest)
 
 
 def uid():
@@ -56,6 +56,7 @@ class Relay(Scheduling):
         self.devices = {}
         self.active = {}
         self.unstored = {}
+        self.reservations = {}
         self.tickets = {}
         self.remote = ''
         self.direct = None
@@ -121,7 +122,16 @@ class Relay(Scheduling):
         self.rev = uid()
         return list(pending)
 
+    def selection_stamp(self):
+        # Pairing consent is bound to this service instance and the exact file labels shown.
+        return digest(json.dumps([self.session, [(k,self.filename(k)) for k in self.files]]), False)
+
+    def history_stamp(self, file):
+        return digest(self.rev + ':' + file, False)
+
     def pair(self, p, direct_origin=''):
+        if 'selectionStamp' in p:
+            require(p['selectionStamp'] == self.selection_stamp(), 'changed')
         keys = groups.choices(p.get('files', [p['file']]), p['file'], self.files)
         for k in keys:
             read(self.files[k])
@@ -165,6 +175,10 @@ class Relay(Scheduling):
             return raw
 
     def expire(self):
+        clock = time.monotonic()
+        for key, (_, _, until) in list(self.reservations.items()):
+            if until <= clock:
+                del self.reservations[key]
         if self.pairing and self.pairing['until'] <= now():
             self.record_pairing('expired')
             self.rev = uid()
@@ -178,13 +192,20 @@ class Relay(Scheduling):
 
     def disconnect(self, key):
         node = self.devices.pop(key)
+        for token in list(self.reservations):
+            if token[0] == node['id']:
+                del self.reservations[token]
+        released = False
         for job in self.waiting():
             if job['actor']==node['id']:
                 self.finish_waiting(job, 'cancelled')
+                released = True
         for jid, event in self.active.items():
             if self.jobs[jid]['actor'] == node['id']:
                 event.set()
         self.rev = uid()
+        if released:
+            self.dispatch()
 
     def subscribe(self, p, actor):
         device = self.devices.get(actor)
@@ -329,6 +350,8 @@ class Relay(Scheduling):
                     tickets=self.tickets.copy() if desk else {}, channel=self.session if desk else grant['id'],
                     ticket=self.pairing['ticket'] if desk and self.pairing else '',
                     push=grant.get('push',False), signal=grant.get('signal','off'),
+                    selectionStamp=self.selection_stamp() if desk else '',
+                    revision=self.history_stamp(file) if desk else '',
                     tag=tag, desk=desk, write=grant['write'], ai=grant['ai'], file=file, inbox=inbox,
                     files=[dict(id=k, name=self.filename(k), original=self.files[k].name,
                                 code=k[:8],alias=self.items.get(k,{}).get('alias','')) for k in scope],
@@ -347,6 +370,8 @@ class Relay(Scheduling):
         data = {k: job[k] for k in ('id', 'root', 'tool', 'mode', 'status', 'at', 'mobile')}
         data.update(file=job['file'], count=len(groups.members(job)), members=list(groups.members(job)), parent=job.get('parent',''))
         data['prompt'] = job['prompt'][:64] if short else job['prompt']
+        if job['status']=='unsaved':
+            data['effect'] = job.get('effect','')
         if not short:
             data.update(answer=job.get('answer', ''), error=job.get('error', ''), other=job['other'])
         return data
@@ -361,6 +386,13 @@ class Relay(Scheduling):
             if j['request'] == request and j['actor'] == grant['id']:
                 require(j['file'] == file and groups.members(j) == keys)
                 return dict(id=j['id'])
+        # The receipt lookup, closing an unclaimed reservation and consuming one for a
+        # submission all run under the same lock. A late packet can never revive a closed slot.
+        if 'reservation' in p:
+            slot = (grant['id'], request)
+            record = self.reservations.get(slot)
+            require(record and record[:2]==(file,p['reservation']), 'changed')
+            del self.reservations[slot]
         require(not set(keys).intersection(self.blocked_files()), 'check_first')
         waiting = self.waiting()
         busy = (len(self.active)>=4 or any(set(keys).intersection(groups.members(t))
@@ -460,7 +492,7 @@ class Relay(Scheduling):
             picks = p.get('picks')
             content = self.preview(job, picks)['content']
             expected = job['base']
-            job.update(picks=picks, written=digest(content, job['bom']))
+            job.update(picks=picks, written=written_digest(content, job['bom']))
         else:
             content = job['before']
             expected = job['written']
@@ -475,7 +507,7 @@ class Relay(Scheduling):
             self.checkpoint(job)
             raise
         job.update(status='applied' if apply else 'undone')
-        require(self.checkpoint(job), 'storage')
+        require(self.checkpoint(job), 'stored_apply' if apply else 'stored_undo')
 
     def handle(self, p, actor):
         with self.lock:
@@ -504,17 +536,24 @@ class Relay(Scheduling):
                 name = clean(p.get('name'), 64).strip()
                 require(re.fullmatch(r'[\w\u4e00-\u9fff][\w\u4e00-\u9fff -]{0,60}', name), 'path')
                 path = self.home/(name+'.md')
-                require(not path.exists() and not path.is_symlink(), 'exists')
-                body = clean(p.get('text',''), 8000)
-                require(len(body.splitlines()) <= 1600, 'size')
                 from workspace import check_name
                 check_name(path)
+                require(path not in self.files.values() and not path.is_symlink(), 'exists')
+                if p.get('registerExisting') is True:
+                    read(path)
+                else:
+                    require(not path.exists(), 'orphan')
+                    body = clean(p.get('text',''), 8000)
+                    require(len(body.splitlines()) <= 1600, 'size')
+                    try:
+                        with path.open('xb') as out:
+                            out.write(body.encode('utf8'))
+                    except OSError:
+                        raise Problem('write') from None
                 try:
-                    with path.open('xb') as out:
-                        out.write(body.encode('utf8'))
-                except OSError:
-                    raise Problem('write')
-                return dict(file=self.add_file(path, True))
+                    return dict(file=self.add_file(path, True))
+                except (sqlite3.Error, OSError):
+                    raise Problem('orphan') from None
             if op == 'revoke':
                 require(desk, 'denied')
                 if p.get('device') == 'pending':
@@ -541,10 +580,25 @@ class Relay(Scheduling):
                 return {}
             if op == 'versions':
                 return dict(versions={k:groups.version(self.files[k]) for k in grant.get('files', self.files)})
-            if op == 'receipt':
-                return dict(id=next((j['id'] for j in self.jobs.values()
-                                     if j['actor']==grant['id'] and j['request']==p.get('request')
-                                     and file==j['file'] and groups.visible(j, grant.get('files',self.files))), ''))
+            if op in ('prepare','receipt','settle'):
+                request = p.get('request')
+                require(isinstance(request,str) and re.fullmatch('[a-f0-9]{32}',request))
+                slot = (grant['id'],request)
+                found = next((j['id'] for j in self.jobs.values()
+                              if j['actor']==grant['id'] and j['request']==request and file==j['file']
+                              and groups.visible(j, grant.get('files',self.files))), '')
+                if op == 'prepare':
+                    require(not found and slot not in self.reservations, 'changed')
+                    require(len(self.reservations)<256, 'busy')
+                    ticket = uid()
+                    self.reservations[slot] = (file, ticket, time.monotonic()+90)
+                    return dict(reservation=ticket)
+                if op == 'settle' and not found:
+                    record = self.reservations.get(slot)
+                    if record:
+                        require(record[0]==file, 'changed')
+                        del self.reservations[slot]
+                return dict(id=found)
             if op == 'pair':
                 require(desk, 'denied')
                 return self.pair(p)
@@ -552,6 +606,7 @@ class Relay(Scheduling):
                 return self.submit(p, actor, grant)
             if op in ('clear', 'remove'):
                 require(desk, 'denied')
+                require(p.get('revision')==self.history_stamp(file), 'changed')
                 require(not any(file in groups.members(self.jobs[k]) for k in self.active), 'busy')
                 require(not any(file in groups.members(j) for j in self.waiting()), 'busy')
                 require(file not in self.blocked_files(), 'check_first')

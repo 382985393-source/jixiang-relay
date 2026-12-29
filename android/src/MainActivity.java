@@ -88,14 +88,18 @@ public final class MainActivity extends Tasks {
         about.setBackgroundColor(PAPER);about.setTextSize(13);put(about,10);
     }
     void render(){
+        primaryEditor=secondaryEditor=null;
+        selection=null;excerpt=null;
         page(client!=null,pane);indicate();
         if(client==null){home();return;}
         if(offline){
             put(text(error("network"),14,RED,true),6);
             put(button(t("立即重连","Retry connection"),false,()->read(true)),10);
+            put(note(t("已隐藏文件与任务，验证连接后恢复。","Files and tasks stay hidden until the connection is verified.")),12);
+            return;
         }
         if(state==null||!file.equals(state.optString("file"))){
-            if(!offline)put(note(t("正在同步…","Syncing…")),20);
+            put(note(t("正在同步…","Syncing…")),20);
             return;
         }
         if(pane==0)compose();
@@ -110,7 +114,7 @@ public final class MainActivity extends Tasks {
             JSONObject f=files.optJSONObject(i);options[i]=f.optString("name");
             picks[i]=chosen.contains(f.optString("id"));
         }
-        new AlertDialog.Builder(this).setTitle(t("选择文件","Select files"))
+        popup=new AlertDialog.Builder(this).setTitle(t("选择文件","Select files"))
             .setMultiChoiceItems(options,picks,(d,i,yes)->picks[i]=yes)
             .setNegativeButton(t("取消","Cancel"),null)
             .setPositiveButton(t("确定","Done"),(d,which)->{
@@ -128,7 +132,7 @@ public final class MainActivity extends Tasks {
     void choices(String heading,List<String> values,boolean tools){
         String[] labels=new String[values.size()];
         for(int i=0;i<labels.length;i++)labels[i]=label(values.get(i));
-        new AlertDialog.Builder(this).setTitle(heading).setItems(labels,(d,i)->{
+        popup=new AlertDialog.Builder(this).setTitle(heading).setItems(labels,(d,i)->{
             if(tools){tool=values.get(i);if(tool.equals("local"))task=parent="";mode=tool.equals("local")?"inspect":"ask";}
             else mode=values.get(i);
             current();
@@ -142,6 +146,10 @@ public final class MainActivity extends Tasks {
         }
         choices(t("选择助手","Choose assistant"),list,true);
     }
+    private EditText primaryEditor,secondaryEditor;
+    @Override boolean editing(){
+        return (primaryEditor!=null&&primaryEditor.hasFocus())||(secondaryEditor!=null&&secondaryEditor.hasFocus());
+    }
     EditText field(boolean secondary,String hint){
         EditText edit=new EditText(this);edit.setGravity(Gravity.START|Gravity.TOP);
         edit.setTextSize(16);edit.setTextColor(INK);edit.setHintTextColor(MUTED);
@@ -149,6 +157,7 @@ public final class MainActivity extends Tasks {
         edit.setBackground(shape(PAPER,EDGE,12));inset(edit,12,10);
         edit.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3500)});
+        if(secondary)secondaryEditor=edit;else primaryEditor=edit;
         edit.setHint(hint);edit.setText(secondary?other:prompt);
         edit.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int st,int c,int a){}
@@ -158,17 +167,24 @@ public final class MainActivity extends Tasks {
             public void afterTextChanged(Editable s){}
         });return edit;
     }
+    private Button selection;
+    private TextView excerpt;
+    @Override void updateWhileTyping(){
+        // Keep the actual editor and input connection alive during background updates.
+        if(selection!=null)selection.setText(fileNames());
+        if(excerpt!=null&&!parent.isEmpty())excerpt.setText(context());
+    }
     void compose(){
         if(task.isEmpty())parent="";
         heading(parent.isEmpty()?t("新任务","New task"):t("继续对话","Continue chat"));
         if(!parent.isEmpty()){
-            put(note(context()),6);
+            excerpt=note(context());put(excerpt,6);
             put(button(t("改为新对话","Start fresh"),false,()->{task=parent="";current();read(true);}),8);
         }
         chosen.add(file);
         LinearLayout panel=card();
         place(panel,note(t("工作文件","Working files")),0);
-        place(panel,button(fileNames(),false,this::chooseFiles),7);
+        selection=button(fileNames(),false,this::chooseFiles);place(panel,selection,7);
         place(panel,note(t("助手与操作","Assistant and action")),16);
         LinearLayout line=row();
         share(line,button(label(tool),false,this::pickTool),0);
@@ -225,7 +241,7 @@ public final class MainActivity extends Tasks {
         return t("将附带以下问答摘要","Included conversation excerpts")+"\n"+String.join("\n",turns);
     }
     void submit(){
-        if(busy||offline||client==null)return;
+        if(busy||offline||client==null||state==null||!file.equals(state.optString("file")))return;
         if(!mode.equals("inspect")&&!mode.equals("format")&&prompt.trim().isEmpty()){
             toast(t("请填写任务内容。","Enter your request."));return;
         }
@@ -236,16 +252,28 @@ public final class MainActivity extends Tasks {
         JSONObject p=obj("file",anchor,"tool",tool,"mode",mode,"consent",ai,
             "prompt",mode.equals("inspect")||mode.equals("format")?"":prompt,"other",mode.equals("replace")?other:"",
             "version",state.optString("version"),"enqueue",true,"parent",ai&&ids.length()==1?parent:"");
+        String draft=prompt,replacement=other,branch=parent;
+        Runnable review=()->{
+            if(link!=client||offline||!anchor.equals(file)||!new JSONArray(chosen).toString().equals(ids.toString())
+                    ||!p.optString("mode").equals(mode)||!p.optString("tool").equals(tool)
+                    ||!prompt.equals(draft)||!other.equals(replacement)||!branch.equals(parent)){
+                toast(error("changed"));return;
+            }
+            reviewSubmission(link,anchor,p,ai);
+        };
+        if(ids.length()==1){review.run();return;}
+        // Freeze all versions before displaying consent. The desktop validates each again under its lock.
+        work(()->{
+            JSONObject versions=link.versions(anchor,ids);
+            if(!versions.optString(anchor).equals(p.optString("version")))throw new Client.Failure("changed");
+            p.put("files",ids);p.put("versions",versions);
+            return true;
+        },ok->review.run());
+    }
+    void reviewSubmission(Client link,String anchor,JSONObject p,boolean ai){
         Runnable send=()->{
-            if(link!=client||offline)return;
-            work(()->{
-                if(ids.length()>1){
-                    JSONObject versions=link.versions(anchor,ids);
-                    if(!versions.optString(anchor).equals(p.optString("version")))throw new Client.Failure("changed");
-                    p.put("files",ids);p.put("versions",versions);
-                }
-                return link.submit(p);
-            },id->{resetDraft();jump(anchor,id);});
+            if(link!=client||offline||!anchor.equals(file))return;
+            work(()->link.submit(p),id->{resetDraft();jump(anchor,id);});
         };
         if(ai)confirm(t("确认发送给 ","Send to ")+label(tool),fileNames()+"\n\n"+
             context()+"\n\n"+queueHint()+"\n\n"+

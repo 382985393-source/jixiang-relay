@@ -56,7 +56,9 @@ class Scheduling:
             self.save(job)
         except (sqlite3.Error, OSError):
             self.unstored[job['id']] = job.copy()
-            job.update(status='unsaved', error='storage')
+            effect = job['status'] if job['status'] in ('applied','undone','partial') else ''
+            job.update(status='unsaved', effect=effect,
+                       error={'applied':'stored_apply','undone':'stored_undo','partial':'stored_partial'}.get(effect,'storage'))
             self.rev = str(time.time_ns())
             return False
         return True

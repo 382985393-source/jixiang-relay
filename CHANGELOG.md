@@ -1,3 +1,21 @@
+# 0.6.1 · 即象随行 / Jixiang Relay
+
+## 中文
+
+- 在电脑端清空历史、移除文件和配对前核对原选择。切换会话时等待内容加载。网页分开保存不同文件和对话的草稿，迟到的响应不会覆盖新输入。
+- 断线后查询回执，作废未使用的提交凭据。撤销设备后及时释放排队中的独立任务。
+- 修复粘贴 UTF-8 签名后不能撤销的问题。替换失败时清理本次临时文件。区分文件已写入、已还原和记录待重存，支持重新登记已有便笺。同名文件在检查结果和助手输入中带短编号。
+- 安卓在多文件确认前读取所有文件版本，检测到失联时隐藏旧内容。同步时保留输入焦点和光标。直连拒绝请求时会先读完长度合规的请求体。旧窗口配对失败时保留仍有效的配对码。
+- 本次为预发布版。请同步更新电脑和安卓客户端，刷新旧页面并重新配对。已用模拟助手和安卓模拟环境验收，真机、跨网连接及通知送达仍待验证。
+
+## English
+
+- Recheck the selection before clearing history, removing a file or pairing. Wait for a conversation to load before sending. Web drafts stay separate by file and thread. Late replies preserve newer input.
+- Check lost receipts and invalidate unused submission reservations. Release independent work when a phone's queued tasks are revoked.
+- Restore undo for pasted UTF-8 signatures. Clean up the temporary file after a failed replacement. Distinguish completed file changes from unsaved records. Recover an existing note without overwriting it. Include short IDs for duplicate names in inspection results and assistant input.
+- Android reads all versions before confirming group submissions, hides stale content on detected disconnects and keeps the editor focused during background refresh. Direct mode reads bounded requests before returning an origin denial and preserves valid pairing codes when a stale dialog is rejected.
+- For this prerelease, update desktop and Android together, refresh open tabs and pair again. Tests used simulated assistants and Android simulation. Physical devices, off-site connections and notification delivery still need verification.
+
 # 0.6.0 · 即象随行 / Jixiang Relay
 
 ## 中文

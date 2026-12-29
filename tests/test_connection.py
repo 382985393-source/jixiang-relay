@@ -179,7 +179,7 @@ class Alerts(unittest.TestCase):
     def test_one_shot_ssh_qr(self):
         env={}
         setup_testing_defaults(env)
-        data=json.dumps(dict(op='pair',ssh=True,file=self.a,lang='en')).encode()
+        data=json.dumps(dict(op='pair',ssh=True,file=self.a,lang='en',selectionStamp=self.app.selection_stamp())).encode()
         env.update(HTTP_HOST='127.0.0.1:18764',HTTP_ORIGIN='http://127.0.0.1:18764',
                    HTTP_X_RELAY='1',PATH_INFO='/api',REQUEST_METHOD='POST',CONTENT_TYPE='application/json',
                    CONTENT_LENGTH=str(len(data)))

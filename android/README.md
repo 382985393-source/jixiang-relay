@@ -1,6 +1,10 @@
-# Android · 即象随行 / Jixiang Relay 0.6.0
+# Android · 即象随行 / Jixiang Relay 0.6.1
 
 [中文使用说明](../README.md) · [English user guide](../README.en.md)
+
+与 0.6.1 电脑端配合使用，更新后重新配对。失联后隐藏内容，重新连通时核实权限。模拟验收没有覆盖真机相机、系统后台调度和跨网送达。
+
+Use with desktop 0.6.1 and pair again after updating. The app hides content when it detects a disconnect and rechecks permissions on reconnection. Simulations do not verify physical camera access, real background scheduling or delivery across networks.
 
 ## 构建
 
