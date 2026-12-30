@@ -1,10 +1,22 @@
-# Jixiang Relay
-
-Review changes from your phone while the files stay on your computer. Submit a task to a local coding assistant, select individual changes, download a ZIP of the proposed results or save them and undo the write.
+# Jixiang Relay · Send coding tasks and review changes from your phone
 
 **0.9.0 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
 
-See [published builds](https://github.com/382985393-source/jixiang-relay/releases) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
+## How do I send a task to Codex or Claude Code on my computer from a phone?
+
+Jixiang Relay pairs the mobile web app or Android client with a computer. Register files on the computer, authorize the device, select up to six files on the phone and review the proposed changes one block at a time.
+
+See [v0.9.0 prerelease downloads](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.9.0) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
+
+### Can I review a result without overwriting the originals?
+
+Yes. Preview the selected changes and download the proposed files as a ZIP. Confirm a write only when you want to update the files on the computer. You can undo a group of writes together.
+
+### Can I rely on access from another network?
+
+Physical device use, off-site access and notification delivery remain unverified in the v0.9.0 prerelease. Try pairing, previews and undo with test files on a trusted network first.
+
+Jixiang Relay also supports offline text tools. Desktop support for DeepSeek Harness is experimental.
 
 **Upgrading**　Check outstanding tasks and save any results still in memory. Stop the old desktop service, keep the same data directory, launch the new version and refresh open tabs. Update Android to 0.9.0 and pair again. Older clients need an update before they can submit.
 

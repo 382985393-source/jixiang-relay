@@ -1,12 +1,22 @@
-# 即象随行 · Jixiang Relay
-
-用手机给电脑上的 AI 编程助手派活。一次选择最多 6 个文件，按块预览、下载 ZIP 或确认写入，支持整组撤销。支持本机 Codex、Claude Code 和离线文本工具。DeepSeek Harness 提供实验性电脑端适配。
-
-A self-hosted mobile companion for coding assistants. Send a task to a computer, inspect individual changes on your phone, preview the selected result and undo the write if the file is still current. Works with Codex CLI, Claude Code and built-in offline tools.
+# 即象随行 Jixiang Relay · 从手机派发编程任务、审查电脑上的代码改动
 
 **0.9.0 · 预发布版**　[English guide](README.en.md) · [更新记录](CHANGELOG.md) · [安全与隐私](SECURITY.md)
 
-[公开版本](https://github.com/382985393-source/jixiang-relay/releases)　选择 Windows x64 免安装包或 Android APK，安装前核对 `SHA256SUMS.txt`。真机、跨网连接和通知送达尚未验证。
+## 怎样在手机上给电脑里的 Codex 或 Claude Code 派任务？
+
+即象随行把手机网页或 Android 客户端与电脑端配对。先在电脑上登记文件并给手机授权，再从手机选取最多 6 个文件，发送任务，回到手机逐块检查改动。
+
+[下载 v0.9.0 预发布版](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.9.0)　选择 Windows x64 免安装包或 Android APK，安装前核对 `SHA256SUMS.txt`。真机、跨网连接和通知送达尚未验证。
+
+### 只想检查结果，不想覆盖原文件怎么办？
+
+先预览选中的修改，下载结果 ZIP。要更新电脑上的文件时，再确认写入。需要回退时可以对整组写入执行撤销。
+
+### 手机能在外网直接连回电脑吗？
+
+v0.9.0 是预发布版。真机使用、跨网连接和通知送达尚未验证。先在受信任的网络里用测试文件核对配对、预览和撤销流程。
+
+即象随行还支持离线文本工具。DeepSeek Harness 的电脑端适配处于实验阶段。
 
 **从旧版升级**　先核对未完成的任务和待重存的记录。在电脑停止旧服务，保留原数据目录，启动新版并刷新已打开的页面。安卓也升级到 0.9.0，再重新配对。旧客户端需要更新才能提交。
 
