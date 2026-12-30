@@ -1,12 +1,26 @@
-# Android · 即象随行 / Jixiang Relay 0.6.2
+# Android · 即象随行 / Jixiang Relay 0.9.0
 
 [社区许可 1.0 / Community License 1.0](../LICENSE) · [署名 / Attribution](../NOTICE.md) · 关于与许可 / About & licenses
 
 [中文使用说明](../README.md) · [English user guide](../README.en.md)
 
-与 0.6.2 电脑端配合使用，更新后重新配对。失联后隐藏内容，重新连通时核实权限。模拟验收没有覆盖真机相机、系统后台调度和跨网送达。
+与 0.9.0 电脑端配合使用，更新后重新配对。失联后隐藏内容，重新连通时核实权限。模拟验收没有覆盖真机相机、系统后台调度和跨网送达。
 
-Use with desktop 0.6.2 and pair again after updating. The app hides content when it detects a disconnect and rechecks permissions on reconnection. Simulations do not verify physical camera access, real background scheduling or delivery across networks.
+Use with desktop 0.9.0 and pair again after updating. The app hides content when it detects a disconnect and rechecks permissions on reconnection. Simulations do not verify physical camera access, real background scheduling or delivery across networks.
+
+## 双机切换 / Two computers
+
+从「任务」或「文件」点「电脑」，添加第二台可信电脑。双机期间不记住配对，不发后台提醒。切换前核对短编号，确认后才读取目标电脑的文件。另一台连接失败时保留当前电脑。移除另一台会请求断开其配对，可能终止该配对提交的任务。离线时请在对应电脑撤销。
+
+In Tasks or Files, choose Computers and pair another trusted computer. Both pairings stay in memory with background alerts off. Check the short code before switching. Files are requested after confirmation. If the other computer is unavailable, the current one stays active. Removing the other computer requests logout and can stop its running work. When offline, revoke on that desktop.
+
+电脑分享的会话状态显示在「任务」和「文件」。核对设备编号。状态为一次读取的结果，最长保留 15 分钟。
+
+In Tasks and Files, check your device code before accepting a shared status snapshot. It reflects one read and expires within 15 minutes.
+
+在「任务」核对需修复记录、待决定提案和更早结果。支持单块修改、对照旧提案和查看检查范围。在「文件」中打开电脑已保存且全部获准访问的项目。每次通知打开后先核对授权，消息不含文件或任务正文。
+
+Open Tasks to review records that need repair, pending proposals and older results. Revise individual blocks, compare prior proposals and inspect checks. Files shows projects saved on the computer when all members are authorized. Notification taps recheck access. Notifications omit file names and task content.
 
 ## 构建
 

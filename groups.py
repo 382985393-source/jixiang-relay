@@ -146,7 +146,7 @@ def preview(paths, job, picks):
         content = selected(v['before'], chunks(v['before'],v['after']), picks[k])
         require(content != v['before'], 'selection')
         require(len(content.encode()) + 3*v['bom'] <= LIMIT and len(content.splitlines()) <= 1600, 'size')
-        if job['mode']=='format':
+        if job['mode']=='format' or job.get('formatOnly'):
             verify_format(v['before'],content,paths[k].suffix.lower())
         files.append(dict(key=k, name=paths[k].name, content=content, bom=v['bom'],
                           check=preflight(content, paths[k].suffix.lower())))
@@ -185,6 +185,7 @@ def change(app, job, p):
     require(job['status'] == ('review' if apply else 'applied'), 'changed')
     if apply:
         targets = preview(app.files, job, p.get('picks'))
+        app.remember_checks(job, targets)
         for part in job['parts'].values():
             for field in ('picks','written','result'):
                 part.pop(field, None)

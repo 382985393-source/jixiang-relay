@@ -4,10 +4,13 @@ const tr=(zh,en)=>english?en:zh
 let stopped=false,loggingIn=false,initializing=false
 let failures=0,pollTimer=0,nextTry=0,ticketId='',transport='local',probeSeq=0,creating=false
 let pairView=null
-let lastDelivery='',loadedChannel='',alertsAtStart=false,openingAlerts=false
+let lastDelivery='',loadedChannel='',alertsAtStart=false,openingAlerts=false,notificationMarker=''
 const linkActions=['interfaces','transport','diagnose','alerts','openResult','markRead','localOn','localOff','pushOn','pushOff','retry']
 function linkError(code){
   return ({
+    snapshot:tr('无法读取指定会话。请核对编号及本机程序是否支持。','Cannot read this thread. Check its ID and local program support.'),
+    handled:tr('该提案已处理，请查看最新结果。','This proposal has already been handled. Check the latest result.'),
+    conflict:tr('无法单独替换这处改动。请检查内容或重新提出修改。','Cannot isolate this edit. Check the text or request a fresh proposal.'),
     orphan:tr('便笺已在磁盘上，可重新登记。','The note is on disk. Register it again.'),
     cleanup:tr('写入未完成。请检查原件目录中的 .relay- 临时文件。','Save incomplete. Check the original folder for a .relay- temporary file.'),
     stored_apply:tr('原件已写入。请在电脑仅重存记录，勿重复写入。','Files saved. Retry saving the record on desktop only.'),
@@ -51,7 +54,7 @@ function connectionUp(){
   if(toVerify)queueMicrotask(checkReceipt)
 }
 function resetLink(){
-  clearTimeout(pollTimer);failures=0;online=true;nextTry=0;loadedChannel=''
+  clearTimeout(pollTimer);failures=0;online=true;nextTry=0;loadedChannel='';alertsAtStart=false;notificationMarker=''
   $('retryStart').hidden=true;$('reconnect').hidden=true
   document.title=tr('即象随行 · Jixiang Relay','Jixiang Relay')
   try{sessionStorage.removeItem('place')}catch{}
@@ -62,6 +65,11 @@ function connectionDown(e='network'){
   const delay=Math.min(30000,1000*(2**Math.min(failures++,5))+Math.floor(Math.random()*300))
   planPoll(delay)
   if(S){
+    if(!desk){
+      document.body.classList.add('disconnected')
+      if(ui==='draftVoice')saveVoice()
+      closeDialog()
+    }
     renderControls()
     $('reconnect').hidden=false
     $('reconnect').innerHTML=`<b class="dot bad"></b><span>${tr('连接中断','Disconnected')} · <span id="countdown"></span></span>${button('retry',tr('立即重连','Retry now'),'','light')}`
@@ -88,15 +96,15 @@ function wake(){
 }
 function startLink(){
   alertsAtStart=new URL(location.href).searchParams.has('alerts')
+  notificationMarker='list'
   if(alertsAtStart)history.replaceState(null,'',homeRoute)
   $('retryStart').addEventListener('click',wake)
   window.addEventListener('online',wake)
   window.addEventListener('offline',()=>{if(S){++seq;refreshing=false;connectionDown()}})
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(S||!online))wake()})
   window.addEventListener('pageshow',e=>{if(e.persisted)wake()})
-  window.addEventListener('storage',e=>{if(S&&e.key===readKey())syncAlerts(true)})
   navigator.serviceWorker?.addEventListener('message',e=>{
-    if(e.data==='alerts'){alertsAtStart=true;wake()}
+    if(e.data==='alerts'||e.data?.action==='alerts'){notificationMarker=e.data?.marker||'list';alertsAtStart=true;wake()}
   })
   setInterval(countdown,500)
 }
@@ -219,13 +227,7 @@ function ticketClosed(result){
   dialog(tr('配对码已失效','Pairing code expired'),`<p class="note">${tr('请重新核对文件和权限。','Review files and permissions before pairing again.')}</p><div class="actions">${button('pair',tr('重新配对','Pair again'),'phone','solid')}</div>`)
 }
 
-function readKey(){return 'relay-read-'+S.channel}
-function readIds(){return new Set(stored(readKey()).split(',').filter(Boolean))}
-function markAsRead(item){
-  const done=readIds()
-  if(item)done.add(item)
-  remember(readKey(),S.alerts.filter(a=>!item||done.has(a.id)).map(a=>a.id).join(','))
-}
+function readIds(){return new Set(S.alerts.filter(a=>a.read).map(a=>a.id))}
 function stored(key){try{return localStorage.getItem(key)||''}catch{return ''}}
 function remember(key,value){try{localStorage.setItem(key,value)}catch{}}
 function localEnabled(){return S&&stored('relay-local-'+S.channel)==='1'&&window.Notification?.permission==='granted'}
@@ -238,18 +240,18 @@ async function registration(){
   await navigator.serviceWorker.register('/sw.js?lang='+(english?'en':'zh'),{scope:'/',updateViaCache:'none'})
   return await navigator.serviceWorker.ready
 }
-async function localAlert(){
+async function localAlert(marker){
   try{
     const worker=await registration()
     await worker.showNotification(tr('即象随行','Jixiang Relay'),{
       body:tr('任务有更新，打开查看。','Task update available. Open to review.'),
-      tag:'relay-result',data:{lang:english?'en':'zh'}
+      tag:'relay-result',data:{marker,lang:english?'en':'zh'}
     })
   }catch{if(S)remember('relay-local-'+S.channel,'0')}
 }
 function syncAlerts(quiet=false){
   if(!S)return
-  const list=S.alerts||[],newest=list[0]?.id||'',read=readIds()
+  const list=S.alerts||[],newest=list[0]?.token||'',read=readIds()
   const unread=list.filter(a=>!read.has(a.id)).length
   const label=tr('任务通知','Task alerts')
   $('alerts').setAttribute('aria-label',label+(unread?' · '+unread:''))
@@ -260,14 +262,14 @@ function syncAlerts(quiet=false){
   const delivery='relay-latest-'+S.channel
   if(!quiet&&loadedChannel===S.channel&&newest&&newest!==lastDelivery&&stored(delivery)!==newest){
     remember(delivery,newest)
-    if(document.hidden&&localEnabled()&&!['sending','accepted'].includes(S.signal))localAlert()
+    if(!list[0].read&&document.hidden&&localEnabled()&&!['sending','accepted'].includes(S.signal))localAlert(newest)
   }
   loadedChannel=S.channel;lastDelivery=newest
-  if(alertsAtStart){alertsAtStart=false;alertsDialog()}
+  if(alertsAtStart){alertsAtStart=false;routeNotification(notificationMarker);notificationMarker=''}
   else if(ui==='alerts'&&!openingAlerts)alertsDialog()
 }
 function alertsDialog(){
-  const list=S.alerts||[],read=readIds()
+  const list=S.alerts||[]
   const permission=localEnabled()
   const status={
     off:tr('未开启','Off'),sending:tr('正在发送','Sending'),
@@ -288,13 +290,13 @@ function alertsDialog(){
       ${S.push&&(supported||enabled)?button(enabled?'pushOff':'pushOn',enabled?tr('取消订阅','Unsubscribe'):tr('订阅','Subscribe'),'','light'):''}</div>`
     if(S.push&&supported)content+=`<p class="note pushNote">${tr('订阅会联系浏览器推送服务，先发送一次空消息测试。关闭页面也可接收，配对到期即停。','Contact the browser push service and send an empty test. Alerts can arrive with the page closed until pairing expires.')}</p>`
   }
-  content+=`<hr><div class="line"><strong class="grow">${tr('最近任务','Recent tasks')}</strong>${list.length?button('markRead',tr('全部已读','Mark all read'),'',''):''}</div>
-    <div class="resultList">${list.map(t=>{
-      const seen=read.has(t.id)
-      return entry('openResult',states[t.status]+' · '+date(t.at),t.name+(t.count>1?' +'+(t.count-1):''),seen?'history':'check',t.id,!seen)
-    }).join('')||`<p class="note">${tr('还没有完成的任务','No finished tasks yet')}</p>`}</div>`
+  const body='<div class="line"><strong class="grow">'+tr('全部文件','All files')+'</strong>'+
+    (list.length?button('markRead',tr('全部已读','Mark all read'),'',''):'')+'</div>'+activityBlock()+
+    '<details class="notify"><summary>'+tr('提醒设置','Notification settings')+'</summary>'+content+'</details>'
   const pos=ui==='alerts'?$('modal').scrollTop:0
-  dialog(tr('任务通知','Task alerts'),queueButton()+content,'alerts')
+  const expanded=ui==='alerts'&&$('panel').querySelector('.notify')?.open
+  dialog(tr('任务中心','Tasks'),body,'alerts')
+  if(expanded)$('panel').querySelector('.notify').open=true
   $('modal').scrollTop=pos
 }
 async function enablePush(){
@@ -337,15 +339,10 @@ async function linkAction(a,v){
   if(a==='diagnose')return diagnose()
   if(a==='alerts')return alertsDialog()
   if(a==='markRead'){
-    markAsRead()
+    await readActivity()
     return syncAlerts(true)
   }
-  if(a==='openResult'){
-    const item=S.alerts.find(x=>x.id===v)
-    if(!item)return
-    markAsRead(v)
-    resetDraft();return focusTask(v,item.file)
-  }
+  if(a==='openResult')return openActivity(v)
   if(openingAlerts)return
   openingAlerts=true
   const channel=S.channel

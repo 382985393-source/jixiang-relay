@@ -36,7 +36,7 @@ public final class AlertJob extends JobService {
     }
     void publish(String latest,boolean en){
         if(latest.isEmpty()||latest.equals(Vault.last(this))||!allowed(this))return;
-        Intent open=new Intent(this,MainActivity.class);
+        Intent open=new Intent(this,MainActivity.class).putExtra("reviewUpdates",true);
         if(en)open.setClassName(this,getPackageName()+".English");
         PendingIntent intent=PendingIntent.getActivity(this,en?1:0,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.elephant)
@@ -52,7 +52,7 @@ public final class AlertJob extends JobService {
         worker.execute(()->{
             try{
                 Client link=Client.restore(Vault.load(this,id).getJSONObject("link"));
-                String latest=link.call(Client.obj("op","updates")).optString("latest");
+                String latest=link.call(Client.obj("op","updates","brief",true)).optString("latest");
                 synchronized(Vault.class){
                     if(active==params&&Vault.current(this,id)&&Vault.enabled(this))publish(latest,link.english);
                 }

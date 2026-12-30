@@ -1,3 +1,27 @@
+## v0.9.0 · 2026-12-30 · 会话状态与双机切换 / Status snapshots and two computers
+
+- 电脑按编号只读预览 Codex 会话状态，选择一台已配对设备共享，最长 15 分钟，可撤回。外部会话不支持接管或续写。
+- 手机网页支持系统听写草稿，核对后手动发送。断线隐藏内容。通知按配对和结果版本核对，过期提醒回到列表。
+- 安卓可临时配对两台电脑，按需查看另一台的待办数量。切换前核对编号并重新验证权限。修复最新一项已读时漏查较早未读结果的问题。
+- Windows、手机网页及安卓中英文同步更新，需重新配对。沿用社区许可 1.0，源码可见。仅模拟验收，未验证真实会话、真机听写、跨网和锁屏送达。
+
+- Preview a selected Codex session status on desktop. Share it with one paired device for up to 15 minutes and withdraw it at any time. Existing sessions cannot be taken over or continued here.
+- Draft with the phone keyboard and send manually. Disconnects hide content. Alerts check the pairing and result revision. Stale alerts return to the list.
+- Android supports two temporary pairings. View counts for the other computer on demand. Check its service code and revalidate access before switching. Older unread results remain discoverable when the newest result has been read.
+- Update the bilingual Windows, web and Android clients together and pair again. Source available under Community License 1.0. Simulations only. Live sessions, physical dictation, remote networks and lock-screen delivery are unverified.
+
+## v0.8.0 · 2026-12-29 · 手机审阅与项目 / Mobile review and projects
+
+- 新增连接检查、服务编号、旧版提示。任务中心按需修复、等你决定、执行中与结果分组，重连后可继续翻看历史。
+- 预览与写入绑定当前设备、提案和所选块。支持局部返工、保留其他选择、旧版对照、写入与撤销记录。显示实际检查范围。
+- 电脑保存常用文件组，可选只读 Git 摘要。多文件计划确认与写入确认分开。Markdown 可预览有限的内嵌 PNG。
+- 中英文 Windows 免安装包和 Android 预览版需配套更新。仍为源码可见的社区许可 1.0。真机跨网、系统后台送达与真实助手返工尚未验证。
+
+- Added connection checks, service codes and version guidance. Tasks groups repairs, decisions, active work and results. Reconnect to review older records.
+- Approval is bound to the device, proposal and selected blocks. Revise one block, retain selections, compare earlier versions and inspect checks, saves and undo times.
+- Reuse file groups and optionally inspect Git on desktop. Approve multi-file plans separately from writes. Preview limited inline Markdown PNG images.
+- Update both bilingual Windows portable and Android preview apps. Source available under Community License 1.0. Physical off-site access, system alert delivery and live assistant revision remain unverified.
+
 ## v0.6.2 · 2026-12-29 · 许可与署名 / License and attribution
 
 - 即象随行采用社区许可 1.0，源码可见。原项目署名见「设置」及安卓「关于与许可」。

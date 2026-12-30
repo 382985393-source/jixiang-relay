@@ -5,7 +5,7 @@
 <title>即象随行 · Jixiang Relay</title>
 <link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#fafbf9">
-<link rel="stylesheet" href="/style.css"><script defer src="/link.js"></script><script defer src="/actions.js"></script><script defer src="/groups.js"></script><script defer src="/app.js"></script>
+<link rel="stylesheet" href="/style.css"><script defer src="/link.js"></script><script defer src="/actions.js"></script><script defer src="/groups.js"></script><script defer src="/hub.js"></script><script defer src="/companion.js"></script><script defer src="/app.js"></script>
 </head>
 <body>
 <main class="pairing" id="gate"><section><img src="/icon.svg" alt="" width="52"><h1>即象随行</h1>
@@ -38,7 +38,7 @@
 <div id="stage" class="fresh">
 <div id="scroll"><article id="thread"></article></div>
 <div id="write">
-<div id="welcome"><img class="landscape" src="/sail.svg" alt=""><h1>想让电脑做什么？</h1><div id="choices"></div></div>
+<div id="welcome"><img class="landscape" src="/sail.svg" alt=""><h1>想让电脑做什么？</h1><div id="hubLinks"></div><div id="sharedCard" hidden></div><div id="choices"></div></div>
 <div id="reconnect" role="status" hidden></div>
 <div id="safety" role="status"></div>
 <div id="receipt" hidden></div>
@@ -50,7 +50,7 @@
 <button type="button" data-do="group" id="multi" title="多文件任务" aria-label="多文件任务"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>多文件</span></button>
 <button id="send" class="solid" type="submit" aria-label="发送任务" title="发送任务"><i data-i="up"></i></button></div>
 </form>
-<div id="quick"></div>
+<div id="quick"></div><div id="dictate"></div>
 </div></div>
 </section>
 <aside id="inspector"><div class="insTop"><span>文件预览</span><div class="grow"></div><button class="icon" data-do="download" title="下载文件"><i data-i="down"></i></button><button class="icon" data-do="expand" title="放大预览"><i data-i="expand"></i></button></div><div id="preview"></div><div id="meta"></div></aside>

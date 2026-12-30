@@ -1,7 +1,7 @@
 'use strict'
 // Shared by both locales. Only local job ids are used for actions.
 function extraStates(){
-  return {queued:tr('排队中','Queued'),resolved:tr('已核对','Resolved'),unsaved:tr('保存失败','Not saved')}
+  return {superseded:tr('已替代','Superseded'),queued:tr('排队中','Queued'),resolved:tr('已核对','Resolved'),unsaved:tr('保存失败','Not saved')}
 }
 function queueButton(){
   const n=S.queue.length+S.processing.length

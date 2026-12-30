@@ -77,17 +77,18 @@ function confirmBox(title,body,yes,action,danger=false){
 async function api(op,data={}){
   let res
   try{
-    res=await boundedFetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Relay':'1'},body:JSON.stringify({op,...data,lang:english?'en':'zh'})})
+    res=await boundedFetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Relay':'1'},body:JSON.stringify({op,...data,client:'0.9.0',lang:english?'en':'zh'})})
     const value=await res.json()
     if(!res.ok)throw value.error||'input'
     return value
   }catch(e){throw typeof e==='string'?e:'network'}
 }
 function gate(note=''){
-  drafts.clear();restoreKey='';resetLink();closeDialog();S=null;task=file='';loaded='';$('app').hidden=true;$('gate').hidden=false
+  document.body.classList.remove('disconnected');drafts.clear();restoreKey='';resetLink();closeDialog();S=null;task=file='';loaded='';$('app').hidden=true;$('gate').hidden=false
   $('code').value='';$('boot').textContent=note;$('login').hidden=desk
   pending=undefined;deadline=0;zipRequest=null;markReceipt(null);$('choices').replaceChildren();$('assistants').replaceChildren()
   $('prompt').value=$('other').value='';$('thread').replaceChildren();$('preview').replaceChildren()
+  clearCompanion();$('hubLinks').replaceChildren();$('foot').replaceChildren();$('meta').replaceChildren();$('connect').replaceChildren();$('count').textContent='';$('unread').hidden=true
   $('recent').replaceChildren();$('reviewBar').replaceChildren();$('filename').textContent='';$('search').value='';tool='local';mode='append'
 }
 async function refresh(force=false){
@@ -97,16 +98,18 @@ async function refresh(force=false){
   try{
     const r=await api('state',{file,task,tag:force?'':S?.tag})
     if(epoch!==seq)return
+    if(!r.same)syncActivity(r,S)
+    lastSync=Math.floor(Date.now()/1000)
     const reconnect=!online
-    online=true;connectionUp()
-    if(r.same){if(reconnect)renderControls();return}
+    online=true;connectionUp();document.body.classList.remove('disconnected')
+    if(r.same){if(reconnect){renderControls();syncAlerts(true)}return}
     const prev=S,changed=prev?.file!==r.file
     const lostTarget=!!file&&file!==r.file
     const lostThread=!!task&&!r.details.length
     const lostSession=prev&&prev.channel!==r.channel
     const changedSet=prev&&prev.selectionStamp!==r.selectionStamp
     if(lostTarget||lostThread||lostSession){
-      closeDialog()
+      clearCompanion();closeDialog()
       if(lostSession)drafts.clear()
       else drafts.delete(draftKey())
       restoreKey='';resetDraft()
@@ -115,6 +118,12 @@ async function refresh(force=false){
       closeDialog();notice(msg('changed'))
     }
     S=r;desk=r.desk;file=r.file
+    syncCompanion(prev)
+    if(ui==='status')statusPanel()
+    if(ui==='projects'&&JSON.stringify(prev?.projects)!==JSON.stringify(r.projects))projectDialog()
+    if(['revision','preflight','batchPreview'].includes(ui)&&prev?.details.at(-1)?.status==='review'&&r.details.at(-1)?.status!=='review'){
+      closeDialog();notice(msg('handled'))
+    }
     for(const [key,d] of drafts)if(!r.files.some(x=>x.id===d.file))drafts.delete(key)
     if(task&&toVerify?.id===task&&toVerify.file===file){
       if(!S.details.length)notice('没有查到任务，请核对记录后决定是否重发。')
@@ -146,11 +155,12 @@ async function refresh(force=false){
     if(ui==='devices'&&JSON.stringify(prev?.devices)!==JSON.stringify(S.devices))deviceDialog()
   }catch(e){
     if(epoch!==seq)return
+    if(e==='upgrade'){gate(msg(e));return}
     if(e==='denied'&&!desk){gate(S?'请重新配对':'');return}
     connectionDown(e)
   }finally{if(epoch===seq)refreshing=false}
 }
-const titleOf=t=>t.mode==='replace'?`替换「${t.prompt}」`:(t.prompt||labels[t.mode])
+const titleOf=t=>t.revised?t.prompt:t.mode==='replace'?`替换「${t.prompt}」`:(t.prompt||labels[t.mode])
 function renderList(){
   const q=$('search').value.trim().toLowerCase()
   const list=(filter==='all'?S.tasks:S.inbox).filter(t=>(titleOf(t)+labels[t.tool]+(t.name||'')).toLowerCase().includes(q))
@@ -167,6 +177,8 @@ function renderControls(){
   const names=S.ai?S.tools:[]
   const shortcuts=names.map(k=>button('tool',labels[k],'',`assistant ${k===tool?'chosen':''}`,k)).join('')
   $('assistants').innerHTML=names.length?'<small>本机助手</small>'+shortcuts:''
+  $('hubLinks').innerHTML=workspaceLinks()
+  renderCompanion()
   $('choices').innerHTML=shortcuts
   $('filename').textContent=nameOf()
   $('multi').disabled=!matchesView()||sending||!online||!!S.error||!!toVerify
@@ -176,7 +188,7 @@ function renderControls(){
   nav.classList.toggle('hasReviews',!!S.inbox.length)
   nav.setAttribute('aria-label','任务记录，待确认 '+S.inbox.length+' 项')
   $('connect').innerHTML=ic(desk?'phone':'monitor')+(desk?(S.devices.length?`已连接 ${S.devices.length}`:'连接手机'):'已配对')
-  $('foot').innerHTML=`<button data-do="tools"><b class="dot ${online?'':'bad'}"></b><span>${online?(desk?'本机在线':'电脑在线'):'正在重连'}<small>${desk?'电脑端':'手机端'} · v0.6.2</small></span></button>${button('settings','','more','icon')}`
+  $('foot').innerHTML=`<button data-do="tools"><b class="dot ${online?'':'bad'}"></b><span>${online?(desk?'本机在线':'电脑在线'):'正在重连'}<small>${desk?'电脑端':'手机端'} · v0.9.0</small></span></button>${button('settings','','more','icon')}`
   $('foot').lastElementChild.setAttribute('aria-label','设置')
   $('stage').classList.toggle('fresh',!task)
   $('engine').innerHTML=ic(tool==='local'?'local':'bot')+labels[tool]+ic('chev')
@@ -201,7 +213,9 @@ function filePreview(){
   const lines=S.text.split(/\r?\n/)
   if(lines[lines.length-1]==='')lines.pop()
   const code=`<div class="code">${lines.map((l,i)=>`<div><b>${i+1}</b><span>${esc(l)}</span></div>`).join('')}</div>`
-  const prose=md&&!showCode?`<div class="prose">${lines.map(l=>{
+  const prose=md&&!showCode?`<div class="prose">${lines.map((l,i)=>{
+    const image=embeddedPicture(i)
+    if(image)return image
     const item=l.match(/^\s*[-*] \[([ xX])\] (.*)$/)
     if(item)return `<p class="todo"><b>${item[1]===' '?'□':'☑'}</b>${esc(item[2])}</p>`
     if(l.startsWith('# '))return `<h2>${esc(l.slice(2))}</h2>`
@@ -235,8 +249,8 @@ function renderThread(){
     const change=t.parts?groupBlocks(t,unchecked):(t.changes||[]).map((c,i)=>{
       const id='pick-'+t.id+'-'+i
       const used=!t.picks?.length||t.picks.includes(i)
-      const marks=canPick?`<input type="checkbox" data-for="${t.id}" id="${id}" value="${i}" ${unchecked.has(id)?'':'checked'}>`:''
-      return `<div class="hunk"><label>${marks}第 ${c.n} 行 <span class="grow"></span>${used?'':'未选 · '}+${c.new.length}　−${c.old.length}</label>${delta(c.old,'minus')}${delta(c.new,'plus')}</div>`
+      const marks=canPick?`<input type="checkbox" data-for="${t.id}" id="${id}" value="${i}" ${pickChecked(t,t.file,i,id,unchecked)}>`:''
+      return `<div class="hunk"><label>${marks}第 ${c.n} 行 <span class="grow"></span>${used?'':'未选 · '}+${c.new.length}　−${c.old.length}</label>${delta(c.old,'minus')}${delta(c.new,'plus')}${redoBlock(t,t.file,i)}</div>`
     }).join('')
     const act=(a,b,cl='light')=>button(a,b,'',cl,t.id)
     const stale=t.status==='partial'||(['review','applied'].includes(t.status)&&!t.current)
@@ -249,9 +263,9 @@ function renderThread(){
       S.write&&t.status==='applied'&&t.current?act('undo','撤销写入'):'',
       !t.parts&&(['failed','interrupted','cancelled'].includes(t.status)||stale)?act('redo','重填任务'):''
     ].join('')
-    return `<section class="turn" id="turn-${t.id}"><div class="bubble">${t.count>1?t.count+' 个文件 · ':''}${esc(titleOf(t))}${t.mode==='replace'?esc(' → '+(t.other||'删除')):''}</div>
+    return `<section class="turn" id="turn-${t.id}"><div class="bubble">${t.count>1?t.count+' 个文件 · ':''}${esc(titleOf(t))}${!t.revised&&t.mode==='replace'?esc(' → '+(t.other||'删除')):''}</div>
     <div class="by"><img src="/icon.svg" alt=""><strong>${labels[t.tool]}</strong>${t.mobile?'手机':'电脑'} · ${date(t.at)}<span class="state ${t.status}">${states[t.status]}</span></div>
-    <div class="reply">${esc(t.error?msg(t.error):t.answer)}</div>${actionStatus(t)}${change}
+    <div class="reply">${esc(t.error?msg(t.error):t.answer)}</div>${resultCard(t)}${actionStatus(t)}${change}
     ${stale?'<p class="warn">'+(t.status==='partial'?msg('partial'):'文件已有其他改动，不能覆盖当前版本。')+'</p>':''}
     ${actions?`<div class="actions">${actions}</div>`:''}</section>`
   }).join('')
@@ -277,18 +291,18 @@ function toolsDialog(){
 }
 function filesDialog(){
   const files=S.files.map(f=>entry('choose',f.name,'','file',f.id,f.id===file)).join('')
-  dialog('工作文件',files+(desk?'<hr>'+entry('add','添加本机文件','支持多选，单个文件最多 32 KB','folder')+entry('note','新建便笺','','plus')+entry('settings','管理当前文件','','more'):'<hr><p class="note">仅显示已授权的文件和关联记录。</p>'))
+  dialog('工作文件',workspaceLinks()+files+(desk?'<hr>'+entry('add','添加本机文件','支持多选，单个文件最多 32 KB','folder')+entry('note','新建便笺','','plus')+entry('settings','管理当前文件','','more'):'<hr><p class="note">仅显示已授权的文件和关联记录。</p>'))
 }
 function settingsDialog(){
   dialog('设置',`<p class="fileline">${ic('file')}${esc(nameOf())}</p>`+entry('tools','选择助手','','bot')+
-    queueButton()+(desk?aliasButton()+entry('pair','设备与配对','已连接 '+S.devices.length+' 台手机','phone')+
+    workspaceLinks()+queueButton()+(desk?aliasButton()+entry('pair','设备与配对','已连接 '+S.devices.length+' 台手机','phone')+
       entry('clear','清空本文件的历史','移除任务、差异和撤销记录，断开相关手机','history')+
       (S.files.length>1?entry('remove','移除当前文件','保留磁盘原件，清空此文件历史','x'):'')+
       '<hr>'+entry('shutdown','停止本机服务','手机将断开，下次可重新启动','logout'):
-      entry('logout','断开配对','','logout'))+'<hr><p class="note">即象随行 · Jixiang Relay　0.6.2<br>© 2026 Jixiang Relay Contributors · 社区许可 1.0</p>')
+      entry('logout','断开配对','','logout'))+'<hr><p class="note">即象随行 · Jixiang Relay　0.9.0<br>© 2026 Jixiang Relay Contributors · 社区许可 1.0</p>')
 }
 function historyDialog(){
-  dialog('任务记录',`<div class="line">${button('new','新任务','plus','solid')}${button('all','当前文件')}${button('reviews','待确认 '+(S.inbox.length||''))}</div>${queueButton()}<nav id="mobileList"></nav><hr>${entry('settings','设置','','more')}`,'history')
+  dialog('任务记录',`<div class="line">${button('new','新任务','plus','solid')}${button('all','当前文件')}${button('reviews','待确认 '+(S.inbox.length||''))}</div>${workspaceLinks()}<nav id="mobileList"></nav><hr>${entry('settings','设置','','more')}`,'history')
   renderList()
 }
 function deviceDialog(){
@@ -375,6 +389,8 @@ async function action(a,v){
   if(a==='close')return closeDialog()
   if(S&&!matchesView()&&!['retry','logout','task','choose','new','history'].includes(a))return notice(msg('changed'))
   if(['queue','openJob','alias','setAlias','restorePart','original','resolve','retrySave'].includes(a))return repairAction(a,v)
+  if(companionActions.includes(a))return companionAction(a,v)
+  if(hubActions.includes(a))return hubAction(a,v)
   if(linkActions.includes(a))return linkAction(a,v)
   if(a==='confirm'){const fn=pending;closeDialog();if(fn)return fn();return}
   if(a==='group')return openGroup()
@@ -398,6 +414,7 @@ async function action(a,v){
   if(a==='issue')return issue()
   if(a==='revoke'){await change('revoke',{device:v,ticket:v==='pending'?(ui==='ticket'?ticketId:S.ticket):''});return deviceDialog()}
   if(a==='logout'){await api('logout');gate('已断开配对');return}
+  if(a==='shutdown'&&stopWarning())return
   if(a==='shutdown')return confirmBox('停止服务','所有手机将断开，文件和任务记录会保留。','停止',async()=>{
     await api('shutdown');stopped=true;gate('服务已停止，可以关闭此页面。')
   })
@@ -456,12 +473,13 @@ async function action(a,v){
   if(a==='apply'||a==='undo'){
     const picks=[...document.querySelectorAll(`input[data-for="${v}"]:checked`)].map(n=>+n.value)
     if(a==='apply'&&!picks.length)return notice('请至少选择一处改动。')
-    const name=nameOf()
+    const name=nameOf(),channel=S.channel,origin=draftKey()
     if(a==='undo')return confirmBox('撤销写入',`将「${name}」还原到本次写入前。`,'确认撤销',
       async()=>{await change(a,{task:v});notice('已还原文件')})
     const r=await api('preview',{task:v,file,picks})
+    if(!S||channel!==S.channel||draftKey()!==origin||!matchesView()||!S.details.some(x=>x.id===v&&x.status==='review'))throw 'changed'
     const check={python:'Python 语法检查通过',json:'JSON 检查通过',text:'文本预览'}[r.check]
-    pending=async()=>{await change('apply',{task:v,picks});notice('已写入文件')}
+    pending=async()=>{await change('apply',{task:v,picks,approval:r.approval});notice('已写入文件')}
     return dialog('写入前预览',`<p class="fileline">${ic('file')}${esc(name)}</p><p class="note">${picks.length} 处改动 · ${check}</p>
       <pre class="reviewText">${esc(r.content)}</pre>
       <div class="actions">${button('close','返回')}${S.write?button('confirm','写入文件','','solid'):'<span class="note">请在电脑上确认写入</span>'}</div>`,'preflight',true)
@@ -506,6 +524,7 @@ async function init(){
   initializing=true
   try{
     const r=await (await boundedFetch('/health',{cache:'no-store'})).json()
+    if(r.version!=='0.9.0')throw 'upgrade'
     if(r.relay!==1||typeof r.desk!=='boolean')throw 'network'
     desk=r.desk
     if(!desk&&loginKey){const key=loginKey;loginKey='';return await login(key)}
@@ -514,7 +533,7 @@ async function init(){
       file=last.file||'';task=last.task||''
     }catch{}
     await refresh(true)
-  }catch{connectionDown('network')}
+  }catch(e){connectionDown(e==='upgrade'?e:'network')}
   finally{initializing=false}
 }
 startLink()

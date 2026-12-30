@@ -286,3 +286,31 @@ def local_action(mode, before, prompt, other, suffix, english=False):
         msg = {'format': 'Formatted JSON.' if suffix=='.json' else 'Checked whitespace that can be safely formatted.',
                'replace': f'Matches: {before.count(prompt)}', 'append': 'Append text to the end of the file.'}[mode]
     return msg, candidate
+
+
+def inline_pictures(text):
+    """Standalone Markdown PNG data URIs only, never resolve links or file paths."""
+    import base64
+    import binascii
+    import struct
+    images=[]
+    for n,line in enumerate(text.splitlines()):
+        match=re.fullmatch(r'!\[([^\]\r\n]{0,80})\]\(data:image/png;base64,([A-Za-z0-9+/=]{40,32000})\)',line)
+        if not match:
+            continue
+        alt,encoded=match.groups()
+        try:
+            data=base64.b64decode(encoded,validate=True)
+            if (not data.startswith(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR') or b'acTL' in data
+                    or not data.endswith(b'\0\0\0\0IEND\xaeB`\x82')):
+                continue
+            if binascii.crc32(data[12:29])!=int.from_bytes(data[29:33],'big'):
+                continue
+            width,height=struct.unpack('>II',data[16:24])
+            if 0<width<=1024 and 0<height<=1024:
+                images.append(dict(line=n,alt=alt,content=encoded))
+                if len(images)==4:
+                    break
+        except (ValueError,binascii.Error,struct.error):
+            continue
+    return images

@@ -24,22 +24,134 @@ abstract class Tasks extends Shell {
     String expiry(){
         return new java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.US).format(new java.util.Date(deadline*1000L));
     }
-    void attach(Client link){
+    void bind(Client link){
         client=link;link.english=en;
         link.checkpoint=()->{
             String id=saved;
             if(!id.isEmpty())Vault.save(this,id,link.snapshot(),deadline);
         };
-        lastError="";read(true);
+    }
+    void attach(Client link){
+        bind(link);lastError="";read(true);
+    }
+    // The second direct connection is scoped to this activity. No vault, polling or alerts.
+    Client standby;
+    JSONObject standbyInfo;
+    abstract boolean hasDraft();
+    String hostName(JSONObject data){
+        String label=data.optString("machine");
+        return (label.isEmpty()?"":label+" · ")+data.optString("host");
+    }
+    boolean canChangeHost(){
+        if(busy||offline||client==null||state==null)return false;
+        if(!saved.isEmpty()){
+            toast(t("先在菜单中选择「不再记住本次配对」。","Choose Forget saved session in the menu first."));return false;
+        }
+        if(client.hasPending()||hasDraft()){
+            toast(t("请先处理草稿或核对提交结果。","Finish your draft or verify the submission first."));return false;
+        }
+        return true;
+    }
+    String totals(JSONObject info){
+        return t("未读 ","Unread ")+info.optInt("unread")+t(" · 待确认 "," · Review ")+info.optInt("waiting")+
+            t(" · 需修复 "," · Repairs ")+info.optInt("repairs")+t(" · 运行或排队 "," · Active or queued ")+info.optInt("running");
+    }
+    void machines(){
+        if(busy||state==null||offline)return;
+        if(standby==null){
+            if(!canChangeHost())return;
+            String[] opts={t("扫码添加第二台","Scan another computer"),t("从图片添加","Add from image")};
+            popup=new AlertDialog.Builder(this).setTitle(hostName(state)+t(" · 仅本次"," · Temporary"))
+                .setItems(opts,(d,i)->{if(i==0)scan();else pickImage();}).show();
+            return;
+        }
+        Client next=standby;
+        String channel=standbyInfo.optString("channel");
+        work(()->{
+            try{return next.call(Client.obj("op","overview","channel",channel));}
+            catch(Client.Failure e){return null;}
+        },info->{
+            if(standby!=next||state==null)return;
+            boolean live=info!=null&&channel.equals(info.optString("channel"))&&standbyInfo.optString("host").equals(info.optString("host"));
+            if(live)standbyInfo=info;
+            AlertDialog.Builder panel=new AlertDialog.Builder(this).setTitle(t("当前 ","Current ")+hostName(state))
+                .setMessage(t("另一台 ","Other ")+hostName(standbyInfo)+"\n"+(live?totals(info):t("连接不可用，请重试。","Unavailable. Try again.")))
+                .setNegativeButton(t("关闭","Close"),null)
+                .setNeutralButton(t("移除另一台","Remove other"),(d,i)->removeOther(next));
+            if(live)panel.setPositiveButton(t("切换","Switch"),(d,i)->switchTo(next));
+            popup=panel.show();
+        });
+    }
+    void removeOther(Client next){
+        if(next==null||standby!=next)return;
+        confirm(t("移除另一台电脑","Remove other computer"),hostName(standbyInfo)+t("\n会中止该配对提交的运行中任务。","\nStops in-flight tasks from that pairing."),t("移除","Remove"),()->{
+            if(standby!=next||busy)return;
+            work(()->{
+                try{next.call(Client.obj("op","logout"));return true;}
+                catch(Client.Failure ex){return "denied".equals(ex.reason);}
+            },ok->{
+                if(standby!=next)return;
+                standby=null;standbyInfo=null;current();
+                if(!ok)toast(t("已从手机移除，请在另一台电脑撤销配对。","Removed locally. Revoke the pairing on the other computer."));
+            });
+        });
+    }
+    void switchTo(Client next){
+        if(next==null||standby!=next||!canChangeHost())return;
+        Client active=client;
+        String expected=standbyInfo.optString("channel");
+        confirm(t("切换电脑","Switch computer"),hostName(state)+" → "+hostName(standbyInfo)+
+            t("\n将重新核对授权。两台配对都只保留在内存中。","\nRecheck access. Both connections stay in memory only."),
+            t("确认切换","Confirm switch"),()->{
+                if(standby!=next||active!=client||!canChangeHost())return;
+                next.english=en;
+                work(()->{
+                    try{return next.state("","","");}catch(Client.Failure ex){return null;}
+                },data->{
+                    if(client!=active||standby!=next||!canChangeHost())return;
+                    if(data==null||!"0.9.0".equals(data.optString("server"))||!expected.equals(data.optString("channel"))||
+                       !standbyInfo.optString("host").equals(data.optString("host"))||data.optString("file").isEmpty()){
+                        toast(t("未切换，请重新检查另一台电脑。","Switch failed. Check the other computer."));return;
+                    }
+                    hidePrivateViews();resetDraft();clearPicks();
+                    standbyInfo=Client.obj("host",state.optString("host"),"channel",state.optString("channel"),"machine",state.optString("machine"));
+                    standby=active;active.checkpoint=null;bind(next);state=data;fromAlert=false;
+                    task=lastError="";file=data.optString("file");deadline=data.optLong("until");lastSync=Vault.now();
+                    pane=1;current();
+                });
+            });
+    }
+    void addOther(String code,Uri uri){
+        if(standby!=null||!canChangeHost())return;
+        Client active=client;
+        String first=state.optString("host");
+        work(()->{
+            Client link=null;
+            try{
+                link=new Client(uri==null?code:image(uri),en);
+                if(link.address.equals(active.address))throw new Client.Failure("duplicate");
+                link.connect();
+                JSONObject info=link.call(Client.obj("op","overview","initial",true));
+                if(!"0.9.0".equals(info.optString("server"))||info.optString("channel").isEmpty()||
+                   info.optString("host").isEmpty()||first.equals(info.optString("host")))throw new Client.Failure("duplicate");
+                return new Object[]{link,info};
+            }catch(Client.Failure ex){
+                if(link!=null)try{link.call(Client.obj("op","logout"));}catch(Client.Failure ignored){}
+                throw new Client.Failure("otherHost");
+            }
+        },result->{
+            if(client!=active||standby!=null)return;
+            standby=(Client)result[0];standbyInfo=(JSONObject)result[1];current();machines();
+        });
     }
     void remember(){
-        if(client==null||state==null||offline||busy||!state.optBoolean("remember"))return;
+        if(standby!=null||client==null||state==null||offline||busy||!state.optBoolean("remember"))return;
         Client link=client;
         confirm(t("记住本次配对","Remember this session"),
             t("仅在自己的手机上使用。加密保存至 ","Use only on your own phone. Encrypted until ")+expiry()+
             t("。电脑撤销或重启服务后失效。"," or until the desktop revokes access or restarts."),
             t("记住","Remember"),()->{
-                if(client!=link||busy)return;
+                if(client!=link||busy||standby!=null)return;
                 work(()->Vault.save(this,"",link.snapshot(),deadline),id->{
                     saved=id;toast(t("已记住本次配对","Session saved"));current();
                 });
@@ -50,14 +162,20 @@ abstract class Tasks extends Shell {
         if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(AlertJob.PERMISSION)!=PackageManager.PERMISSION_GRANTED){
             requestPermissions(new String[]{AlertJob.PERMISSION},14);return;
         }
-        JSONArray alerts=state.optJSONArray("alerts");
-        String latest=alerts.length()==0?"":alerts.optJSONObject(0).optString("id");
+        JSONArray alerts=state.optJSONArray("activity");
+        String latest="";
+        for(int i=0;alerts!=null&&i<alerts.length();i++){
+            JSONObject update=alerts.optJSONObject(i);
+            if(!update.optBoolean("read")){latest=update.optString("token");break;}
+        }
         toast(AlertJob.enable(this,latest,en)?t("已开启结果提醒","Result alerts enabled"):error("alerts"));
     }
     JSONObject state;
     String file="", task="", lastError="";
     int pane, failures;
-    boolean busy,foreground,offline;
+    boolean busy,foreground,offline,fromAlert;
+    long lastSync;
+    abstract boolean notification();
     byte[] download;
     AlertDialog sheet;
     abstract void resetDraft();
@@ -89,6 +207,9 @@ abstract class Tasks extends Shell {
     }
     String error(String why){
         switch(why){
+            case "otherHost":return t("添加失败，请核对另一台电脑的配对码和版本。","Could not add computer. Check its pairing code and version.");
+            case "handled":return t("提案已处理，请查看最新结果。","Proposal handled. Check the latest result.");
+            case "conflict":return t("无法单独修改这一处，请重新核对。","Cannot isolate this edit. Review the proposal.");
             case "revoked":return t("电脑已断开本次配对，请重新扫码。","Session ended. Pair again.");
             case "storage":return t("请在电脑重存记录，勿重复提交。","Retry saving the record on desktop. Do not submit again.");
             case "stored_apply":return t("原件已写入，请在电脑仅重存记录。","Files saved. Retry only the record on desktop.");
@@ -140,11 +261,11 @@ abstract class Tasks extends Shell {
         }
         if(client==null||offline){current();return;}
         toast(lastError);
-        if(code.equals("changed")||code.equals("denied")||code.equals("pending")||code.startsWith("stored_"))read(true);
+        if(code.equals("handled")||code.equals("changed")||code.equals("denied")||code.equals("pending")||code.startsWith("stored_"))read(true);
     }
     void indicate(){
         if(progress!=null)progress.setVisibility(busy?View.VISIBLE:View.INVISIBLE);
-        if(status!=null)status.setText(client==null?(busy?t("连接中…","Connecting…"):"0.6.2"):
+        if(status!=null)status.setText(client==null?(busy?t("连接中…","Connecting…"):"0.9.0"):
             offline?t("正在重连","Reconnecting"):t("电脑在线","Connected"));
     }
     void schedule(){
@@ -160,7 +281,7 @@ abstract class Tasks extends Shell {
         if(busy||client==null)return;
         Client link=client;
         String currentFile=file,currentTask=task;
-        String tag=state==null||full||offline?"":state.optString("tag");
+        String tag=state==null||full||offline||fromAlert?"":state.optString("tag");
         work(()->{
             if(deadline>0&&deadline<=Vault.now())throw new Client.Failure("revoked");
             try{
@@ -187,16 +308,27 @@ abstract class Tasks extends Shell {
                     toast(t("请先查看电脑历史，未自动重发。","Check desktop history. Nothing was resent."));
                 else if(!task.equals(currentTask))toast(t("已找到原任务","Original task found"));
             }
+            lastSync=Vault.now();
             if(data.optBoolean("same"))return;
+            if(!"0.9.0".equals(data.optString("server"))){forget();current();toast(error("upgrade"));return;}
             int y=viewport==null?0:viewport.getScrollY();
             boolean typing=!full&&receipt==null&&state!=null&&pane==0&&editing()
                 &&file.equals(data.optString("file"))&&state.optBoolean("ai")==data.optBoolean("ai")
                 &&(task.isEmpty()||data.optJSONArray("details").length()>0);
+            if(sheet!=null&&sheet.isShowing()&&state!=null&&!task.isEmpty()){
+                JSONArray before=state.optJSONArray("details"),after=data.optJSONArray("details");
+                if(before!=null&&before.length()>0&&"review".equals(before.optJSONObject(before.length()-1).optString("status"))
+                        &&(after==null||after.length()==0||!"review".equals(after.optJSONObject(after.length()-1).optString("status")))){
+                    hidePrivateViews();toast(error("handled"));
+                }
+            }
             state=data;file=data.optString("file");deadline=data.optLong("until");
             if(!saved.isEmpty()&&(!state.optBoolean("remember")||!Vault.current(this,saved))){
                 Vault.erase(this,saved);saved="";
             }
             if(!task.isEmpty()&&data.optJSONArray("details").length()==0)task="";
+            if(receipt!=null)fromAlert=false;
+            if(notification())return;
             if(typing){updateWhileTyping();return;}
             current();
             if(!full&&pane!=0&&receipt==null)viewport.post(()->viewport.scrollTo(0,y));
@@ -205,7 +337,9 @@ abstract class Tasks extends Shell {
     void forget(){
         timer.removeCallbacks(poll);
         Vault.erase(this,saved);saved="";deadline=0;
-        client=null;state=null;file=task=lastError="";pane=0;offline=false;failures=0;
+        if(standby!=null)toast(t("另一台连接已从手机移除，请在该电脑撤销配对。","Other connection cleared locally. Revoke it on that computer."));
+        standby=null;standbyInfo=null;
+        client=null;state=null;fromAlert=false;file=task=lastError="";pane=0;offline=false;failures=0;
         hidePrivateViews();resetDraft();clearPicks();
     }
     void changeLanguage(){
@@ -214,16 +348,17 @@ abstract class Tasks extends Shell {
     }
     void actions(){
         if(client==null)return;
-        boolean canSave=state!=null&&state.optBoolean("remember")&&!offline;
+        boolean canSave=standby==null&&state!=null&&state.optBoolean("remember")&&!offline;
         boolean kept=!saved.isEmpty(),alerts=Vault.enabled(this);
         java.util.List<String> items=new java.util.ArrayList<>();
-        items.add(t("刷新","Refresh"));items.add(t("断开配对","Disconnect"));items.add(t("关于与许可","About & licenses"));
+        items.add(t("刷新","Refresh"));items.add(standby!=null&&!offline?t("移除另一台电脑","Remove other computer"):t("断开配对","Disconnect"));items.add(t("关于与许可","About & licenses"));
         if(kept||canSave)items.add(kept?t("不再记住本次配对","Forget saved session"):t("记住本次配对","Remember session"));
         if(kept)items.add(alerts?t("关闭结果提醒","Disable alerts"):t("开启结果提醒","Enable alerts"));
         String[] opts=items.toArray(new String[0]);
         String info=deadline==0?"":t("\n有效至 ","\nExpires ")+expiry();
-        popup=new AlertDialog.Builder(this).setTitle(title()+" 0.6.2"+info).setItems(opts,(d,i)->{
+        popup=new AlertDialog.Builder(this).setTitle(title()+" 0.9.0"+info).setItems(opts,(d,i)->{
             if(i==0)read(true);
+            if(i==1&&standby!=null&&!offline){removeOther(standby);return;}
             if(i==1)confirm(opts[i],t("断开后需重新扫码。","Scan a new code to reconnect."),opts[i],()->{
                 if(offline){forget();current();toast(t("请在电脑撤销设备","Also revoke the phone on your computer"));return;}
                 Client link=client;
@@ -254,7 +389,7 @@ abstract class Tasks extends Shell {
         license(s,"Jixiang-NOTICE.md");
         s.append("\n").append(t("扫码组件","QR reader")).append(" · ZXing Core 3.5.4\nCopyright ZXing authors\n");
         license(s,"ZXing-LICENSE.txt");
-        new AlertDialog.Builder(this).setTitle(title()+" 0.6.2").setMessage(s.toString()).setPositiveButton(t("关闭","Close"),null).show();
+        new AlertDialog.Builder(this).setTitle(title()+" 0.9.0").setMessage(s.toString()).setPositiveButton(t("关闭","Close"),null).show();
     }
     void scan(){
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
@@ -292,6 +427,7 @@ abstract class Tasks extends Shell {
         }catch(Exception e){throw new Client.Failure("qr");}
     }
     void connect(String code,Uri uri){
+        if(client!=null){addOther(code,uri);return;}
         work(()->{
             Client link=new Client(uri==null?code:image(uri),en);
             link.connect();return link;
@@ -319,6 +455,7 @@ abstract class Tasks extends Shell {
         }
     }
     void entry(Intent intent){
+        fromAlert=intent.getBooleanExtra("reviewUpdates",false);
         en=intent.getComponent()!=null&&intent.getComponent().getClassName().endsWith(".English");
         setTitle(title());
         if(client!=null)client.english=en;

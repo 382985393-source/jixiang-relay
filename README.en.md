@@ -2,15 +2,32 @@
 
 Review changes from your phone while the files stay on your computer. Submit a task to a local coding assistant, select individual changes, download a ZIP of the proposed results or save them and undo the write.
 
-**0.6.2 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
+**0.9.0 · Prerelease** · [中文说明](README.md) · [Security and data](SECURITY.md) · [Release notes](CHANGELOG.md)
 
-[Download the 0.6.2 prerelease](https://github.com/382985393-source/jixiang-relay/releases/tag/v0.6.2) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
+See [published builds](https://github.com/382985393-source/jixiang-relay/releases) for Windows x64 or Android. Check the package against `SHA256SUMS.txt` before installing. Physical devices, off-site access and notification delivery are unverified.
 
-**Upgrading**　Check outstanding tasks and save any results still in memory. Stop the old desktop service, keep the same data directory, launch the new version and refresh open tabs. Update Android to 0.6.2 and pair again. Older clients need an update before they can submit.
+**Upgrading**　Check outstanding tasks and save any results still in memory. Stop the old desktop service, keep the same data directory, launch the new version and refresh open tabs. Update Android to 0.9.0 and pair again. Older clients need an update before they can submit.
+
+## Use the phone and desktop together
+
+- **Check a Codex session.** On the desktop home screen open **Computer → Read a session**. Enter its thread ID and a short display title. Allow a single check and preview the status. Within 90 seconds, match the device code on the phone, select one device and confirm. Open **Status** in the phone browser or **Tasks** or **Files** on Android. Only the chosen title, status at reading and timestamps appear for up to 15 minutes. Withdraw on desktop or read again for a new snapshot. “Not loaded” describes the reader’s view. It does not establish whether another process is running.
+- **Dictate a draft.** Choose **Dictation draft** in the phone browser. Dictate with your keyboard or type, review, then choose **Insert draft**. Edit and send manually. Losing the connection hides content. Resume on the same page if the pairing, file and task are still valid. Reloading, switching pages, disconnecting or closing the page can discard a draft.
+- **Pair two computers on Android.** Name each on its home screen. In **Tasks** or **Files**, choose **Computers** and scan a second QR code or select its image. If needed, choose **Forget saved session** in the menu first. Open Computers to check the other host’s unread, review, repair and active counts. Compare service codes before confirming a switch. Access is rechecked. Finish drafts and resolve unconfirmed submissions first. Both connections stay in memory with no background alerts.
+
+## Review a task in 0.9.0
+
+1. **Check the connection.** On the computer, open **Connection** and use **Inspect file** with a sample note. Compare the service code, expiry and last sync in Android **Files**. Inspection uses local tools without an AI account. Test remote access separately on cellular using your existing private network.
+2. **Open Tasks.** Use the bell or Android Tasks. Repair unsaved records before deciding on proposals. Marking items read leaves decisions open. Load older results in groups of 30. Pairing again resets read state.
+3. **Revise a block.** With write access, open the active proposal from Tasks. Choose **Revise block**, enter feedback and edit locally by default. Optional AI revision requires separate consent and may incur charges. It sends the file name, original block, proposed block and feedback. Selections carry forward. Previous proposals remain available for comparison. A conflict leaves the prior proposal intact. Format tasks retain their original safeguards.
+4. **Check the result.** Preview the selected changes before approving a save. Result cards show text, JSON or Python syntax checks and save or undo times. Verify builds and behavior separately. Newer edits prevent group undo.
+5. **Reuse a project.** Save one to six registered files on desktop. Pin the group, reopen its latest task or remove the group while keeping history and files. Phones need access to every member. Multi-file plans are assembled locally and expire after two minutes. Permissions and versions are checked again.
+6. **Optional Git view.** Choose **View Git** only in a trusted project. Desktop shows the branch and selected file states. The comparison uses raw bytes, so line ending normalization can appear as a change. No filters, commits or branch changes run. Empty repositories, linked worktrees and timeouts can return an unverified status.
+
+Markdown previews support up to four standalone inline PNG data images per document. Each side is limited to 1024 pixels within the 32 KiB file limit. External links and neighboring files are never loaded. Sending a full document to an assistant includes any embedded image data.
 
 ## License and attribution
 
-**v0.6.2 · Source available** · [Community License 1.0](LICENSE) · [Attribution and prior MIT notice](NOTICE.md)
+**v0.9.0 · Source available** · [Community License 1.0](LICENSE) · [Attribution and prior MIT notice](NOTICE.md)
 
 Personal use, learning, modification, internal business use and free sharing are free of charge. Paid resale, rebranding for sale, bundling with a paid product and paid SaaS require a separate written commercial license. Optional official services may cost extra. Use this repository’s Issues to request a private contact channel. Do not post sensitive information.
 
@@ -38,7 +55,7 @@ Open the [English desktop](http://127.0.0.1:18764/en/) or [中文](http://127.0.
 
 ## Native Android client
 
-1. Check `JixiangRelay-0.6.2-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
+1. Check `JixiangRelay-0.9.0-android.apk` against `SHA256SUMS.txt`. Install this preview on Android 8.0 or later. Use the Jixiang Relay launcher for English or 即象随行 for Chinese. Use matching app and desktop versions.
 2. Keep the computer awake. Join a shared trusted LAN or connect both devices to the same existing Tailscale network. Open **Pair phone → Android** and select an address the phone can reach. When away, select the connected private network. No Serve, domain or manual port entry is required.
 3. Select files. Save, undo and AI access are off by default. Choose **Start & show QR**. Within two minutes use **Scan QR code** on the phone. Only scan your own computer’s code. If you decline camera access, choose a locally stored image. Avoid cloud photo sync.
 4. Try **New task → Inspect**. Select multiple files to format them together. In **Tasks**, select changes, preview, export and, when authorized, save and undo. **Files** lists only approved content. AI requests require confirmation and may incur charges.
@@ -62,7 +79,7 @@ Choose **Pair phone**, select a connection method, then select files and permiss
 
 ## Task alerts and reconnection
 
-- Use the bell to view up to 30 recently finished tasks within your scope. Select an item to see the result or mark the list read.
+- The bell shows authorized work and retained results. A matching alert can open a single unread result. Check Tasks for multiple items, stale or unmarked alerts, or while editing a draft. Expand **Notification settings** for delivery preferences.
 - Enable **Page notifications** to receive alerts while the page runs in the background. Browsers may suspend tabs when a phone is locked.
 - For **Background push** with the page closed, allow it during pairing on the computer. On the phone select **Subscribe** under the bell and grant permission. An initial empty message tests the subscription. On iPhone and iPad, add the private HTTPS site to the Home Screen first and pair within that web app.
 - Push is off by default. It requires connectivity to the browser push provider and support from the browser and operating system. Acceptance by the provider does not confirm device delivery. Unsubscribe from the bell menu. Revoking a device or restarting the host stops further sends. Subscribe again after pairing.

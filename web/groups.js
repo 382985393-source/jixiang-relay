@@ -47,7 +47,9 @@ async function submitGroup(){
   const args={file,files:keys,versions:Object.fromEntries(keys.map(k=>[k,versions[k]])),
     version:versions[file],tool,mode:m,prompt,other:m==='replace'?$('groupOther').value:'',
     enqueue:true,consent:tool!=='local',request:crypto.randomUUID().replaceAll('-','')}
+  const expires=Date.now()+120000
   const send=async()=>{
+    if(Date.now()>expires)throw 'changed'
     if(sending||!matchesView()||args.file!==file||!online)return
     closeDialog();sending=true;renderControls()
     try{
@@ -57,12 +59,12 @@ async function submitGroup(){
       await focusTask(result.id,args.file)
     }finally{sending=false;if(S)renderControls()}
   }
-  if(tool==='local')return willQueue(keys)?confirmBox(trQueue(),queueHint(),trQueue(),send):send()
-  const names=S.files.filter(f=>keys.includes(f.id)).map(f=>f.name).join('、')
+  if(tool==='local')return confirmBox(labels[m],planNote(args)+'\n\n'+queueHint(),willQueue(keys)?trQueue():labels[m],send)
+  const names=planNote(args)
   confirmBox('确认发送给 '+labels[tool],`本次会发送 ${keys.length} 个文件的全文和任务说明，可能产生费用。\n${queueHint()}\n\n${names}`,'确认发送',send)
 }
 function groupBlocks(t,unchecked){
-  if(!['review','applied','undone','partial'].includes(t.status))return ''
+  if(!t.replacedBy&&!['review','applied','undone','partial'].includes(t.status))return ''
   return t.parts.map((f,n)=>{
     const pickable=t.status==='review'&&f.current
     const status=!f.current?'版本已变化':!f.changes.length?'无改动':
@@ -71,9 +73,9 @@ function groupBlocks(t,unchecked){
       ${pickable&&f.changes.length?button('togglePart','全选 / 取消','','togglePart',f.key):''}</div>
       ${f.changes.map((c,i)=>{
         const id='pick-'+t.id+'-'+n+'-'+i
-        const pick=pickable?`<input type="checkbox" data-job="${t.id}" data-part="${f.key}" id="${id}" value="${i}" ${unchecked.has(id)?'':'checked'}>`:''
+        const pick=pickable?`<input type="checkbox" data-job="${t.id}" data-part="${f.key}" id="${id}" value="${i}" ${pickChecked(t,f.key,i,id,unchecked)}>`:''
         const used=pickable||f.picks.includes(i)
-        return `<div class="hunk"><label>${pick}第 ${c.n} 行<span class="grow"></span>${used?'':'未选 · '}+${c.new.length}　−${c.old.length}</label>${delta(c.old,'minus')}${delta(c.new,'plus')}</div>`
+        return `<div class="hunk"><label>${pick}第 ${c.n} 行<span class="grow"></span>${used?'':'未选 · '}+${c.new.length}　−${c.old.length}</label>${delta(c.old,'minus')}${delta(c.new,'plus')}${redoBlock(t,f.key,i)}</div>`
       }).join('')}</div>`
   }).join('')
 }
@@ -83,8 +85,10 @@ async function previewGroup(t){
     (picks[n.dataset.part]??=[]).push(Number(n.value))
   }
   if(!Object.keys(picks).length)return notice('请至少选择一处改动。')
-  const args={file,task:t.id,picks}
-  const {files}=await api('preview',args)
+  const channel=S.channel,origin=draftKey(),args={file,task:t.id,picks}
+  const {files,approval}=await api('preview',args)
+  if(!S||channel!==S.channel||draftKey()!==origin||!matchesView()||!S.details.some(x=>x.id===t.id&&x.status==='review'))throw 'changed'
+  args.approval=approval
   zipRequest=args
   const names={text:'文本预览',python:'Python 语法检查通过',json:'JSON 检查通过'}
   pending=async()=>{await change('apply',args);notice('已写入 '+files.length+' 个文件')}
@@ -132,7 +136,7 @@ async function trackedSubmit(args){
   if(!matchesView()||view!==draftKey()||channel!==S.channel||args.file!==file)throw 'changed'
   args.reservation=ticket.reservation
   sentDraft=original
-  const keep=!args.files&&['format','inspect'].includes(args.mode)
+  const keep=!!args.revise||!args.files&&['format','inspect'].includes(args.mode)
   markReceipt({file:args.file,request:args.request,misses:0,origin:view,keep})
   try{
     const r=await api('submit',args)

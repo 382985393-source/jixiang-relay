@@ -19,11 +19,11 @@ import languages
 import connection
 import direct
 from waitress import create_server
-from relay import Relay
+from relay import Relay, VERSION
 from workspace import Problem, digest, require
 
 ROOT = Path(__file__).resolve().parent
-ASSETS = {'/actions.js': ('actions.js','text/javascript'), '/sw.js': ('sw.js', 'text/javascript'), '/link.js': ('link.js','text/javascript'),
+ASSETS = {'/companion.js': ('companion.js','text/javascript'), '/hub.js': ('hub.js','text/javascript'), '/actions.js': ('actions.js','text/javascript'), '/sw.js': ('sw.js', 'text/javascript'), '/link.js': ('link.js','text/javascript'),
           '/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
           '/groups.js': ('groups.js', 'text/javascript'),
           '/style.css': ('style.css', 'text/css'), '/sail.svg': ('sail.svg', 'image/svg+xml'),
@@ -37,7 +37,7 @@ HEADERS = [('Cache-Control', 'no-store'), ('Referrer-Policy', 'no-referrer'),
 CODES = set('input size encoding sensitive path file write invalid_json nomatch reply timeout assistant '
             'cancelled missing origin limit exists expired wrong denied changed busy last disconnect invalid_python '
             'partial selection group_size push push_host busy_push no_interface direct storage no_format check_first '
-            'cleanup orphan stored_apply stored_undo stored_partial upgrade'.split())
+            'snapshot handled conflict cleanup orphan stored_apply stored_undo stored_partial upgrade'.split())
 
 
 def qr(url):
@@ -68,7 +68,7 @@ def handler(app, port, desk, shutting_down, bound=''):
                         'HTTP_X_FORWARDED_HOST', 'HTTP_X_REAL_IP', 'HTTP_TAILSCALE_USER_LOGIN')), 'denied')
             if env['REQUEST_METHOD'] == 'GET':
                 if path == '/health':
-                    return send(dict(relay=1, desk=desk, version='0.6.2'))
+                    return send(dict(relay=1, desk=desk, version=VERSION))
                 english = path.startswith('/en/')
                 if english:
                     path = path[3:]
@@ -85,7 +85,9 @@ def handler(app, port, desk, shutting_down, bound=''):
             params = json.loads(env['wsgi.input'].read(size))
             require(isinstance(params, dict))
             op = params.get('op')
-            name = '__Host-relay' if base else 'relay_phone'
+            # Cookies share a host across ports. A second loopback tunnel needs a distinct slot.
+            name = '__Host-relay' if bound else ('__Host-relay-' + base.rsplit(':',1)[-1]
+                if base and ':' in base[8:] else '__Host-relay-443' if base else 'relay_phone_'+str(port))
             suffix = '; Path=/; HttpOnly; SameSite=Strict' + ('; Secure' if base else '')
             if op == 'login':
                 require(not desk, 'denied')
@@ -99,10 +101,12 @@ def handler(app, port, desk, shutting_down, bound=''):
                 actor = digest(raw, False)
                 with app.lock:
                     require(actor in app.devices and app.devices[actor]['origin'] == base, 'denied')
+            if op in ('machine','overview','previewThread','shareCard','withdrawCard','apply','undo','reject','saveProject','pinProject','forgetProject','readActivity','gitInfo') or params.get('revise'):
+                require(params.get('client')==VERSION, 'upgrade')
             if op == 'shutdown':
                 require(desk, 'denied')
                 with app.lock:
-                    require(not app.active and not app.waiting(), 'busy')
+                    require(not app.active and not app.waiting() and not app.reading_card, 'busy')
                     require(not app.unstored, 'storage')
                     shutting_down.set()
                 return send({})
@@ -110,7 +114,7 @@ def handler(app, port, desk, shutting_down, bound=''):
             if desk and op in ('pair','direct'):
                 require(params.get('selectionStamp'), 'upgrade')
             if op == 'submit' and params.get('tool') in ('codex','claude','dsh','local'):
-                require(params.get('reservation'), 'upgrade')
+                require(params.get('reservation') and params.get('client')==VERSION, 'upgrade')
             if op == 'diagnose':
                 require(desk, 'denied')
                 return send(connection.diagnose(app.guest_port))
@@ -139,20 +143,24 @@ def handler(app, port, desk, shutting_down, bound=''):
     return wsgi
 
 
-def alive(port):
+def running_version(port):
     try:
         conn = HTTPConnection('127.0.0.1', port, timeout=1.5)
         conn.request('GET', '/health')
         result = json.loads(conn.getresponse().read(100))
         conn.close()
-        return isinstance(result,dict) and result.get('relay') == 1 and result.get('desk') is True
+        if isinstance(result,dict) and result.get('relay') == 1 and result.get('desk') is True:
+            return result.get('version') or 'unknown'
     except Exception:
-        return False
+        return None
 
 
 def serve(home, port, guest, show, lang='zh'):
     url = f'http://127.0.0.1:{port}/' + ('en/' if lang=='en' else '')
-    if alive(port):
+    active_version=running_version(port)
+    if active_version:
+        if active_version!=VERSION:
+            raise Problem('upgrade')
         if show:
             webbrowser.open(url)
         return
@@ -205,7 +213,16 @@ if __name__ == '__main__':
         scratch.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.environ['TMP'] = os.environ['TEMP'] = str(scratch)
         serve(args.home, args.port, args.phone_port, args.open, args.lang)
-    except (OSError, Problem, sqlite3.Error):
-        print('Could not start. Check the ports and choose a non-system data drive.' if args.lang=='en'
-              else '无法启动，请检查端口和数据目录，数据请放在非系统盘。')
+    except (OSError, Problem, sqlite3.Error) as exc:
+        if isinstance(exc,Problem) and str(exc)=='upgrade':
+            message=('Another version is running. Finish open tasks and stop it in Settings before starting '+VERSION+'.'
+                     if args.lang=='en' else '已有其他版本在运行。请先处理未完成任务，在设置中停止旧服务后再启动 '+VERSION+'。')
+        else:
+            message=('Could not start. Check the ports and choose a non-system data drive.' if args.lang=='en'
+                     else '无法启动，请检查端口和数据目录，数据请放在非系统盘。')
+        if os.name=='nt' and args.open:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0,message,'Jixiang Relay' if args.lang=='en' else '即象随行',48)
+        else:
+            print(message)
         sys.exit(1)

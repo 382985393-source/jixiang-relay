@@ -31,10 +31,10 @@
 ## 通知与网络 / Notifications and networking
 
 - 「识别私网」仅在电脑端按需读取本机 Tailscale 状态和转发配置，不代为登录、开通 Serve、修改 DNS 或防火墙。手填的地址由你核对。只在信任的私网中使用。SSH 模式仅为已经建立的隧道生成二维码。二维码中的一次性凭据与配对码一样需要保密。
-- 通知中心读取授权范围内的历史。浏览器本地保存已读任务标识和提醒偏好。系统通知只显示通用提示。服务工作线程不缓存文件或对话。
+- 通知中心读取授权范围内的历史。已读状态按本次连接保存在电脑服务内存。浏览器本地保留最新提醒标记和偏好。系统通知只显示通用提示。服务工作线程不缓存文件或对话。
 - 后台推送需要两端授权。电脑只向支持的浏览器推送地址发送空请求，包含身份签名及有效期，不携带文件名、文件、对话、任务标识或结果。服务提供商仍能看到订阅目标、网络地址和发送时间。电脑端订阅地址及签名密钥仅在服务内存中保留。停用不会撤回已发出的消息。推送服务不可达、订阅过期或浏览器不支持时，请打开页面查看实际任务记录。
 - Detection reads local Tailscale status and serving configuration on demand from the desktop. It cannot log in, enable Serve or change DNS or firewall settings. Verify manual origins. SSH pairing assumes a tunnel already exists. Protect QR credentials like pairing codes.
-- The bell uses authorized task history. The browser stores read markers and notification preferences locally. System notifications have generic text only. The service worker does not cache files or conversations.
+- The bell uses authorized task history. Read state lives in desktop memory per connection. The browser retains the latest notification marker and preferences locally. System notifications have generic text only. The service worker does not cache files or conversations.
 - Background push requires approval on both devices. The computer sends empty requests to supported browser push services with an authorization signature and expiry. Filenames, files, prompts, task IDs and results are excluded. Providers can observe subscription endpoints, network addresses and timing. The computer keeps the signing key and endpoint in memory only. Messages already sent cannot be recalled. Check task history directly if notifications are unavailable or delayed.
 
 ## Android 直连 / Android direct connection
@@ -46,3 +46,27 @@
 - 二维码包含地址、一次性凭据与临时证书。仅信任自己电脑上的码。相机图像由应用在本机处理。不安装系统证书。默认会话仅在内存中。主动选取的二维码图片、导出的明文和系统文件选择器所用云服务由你管理。
 - Only issuing a direct code for a selected private IPv4 address opens the temporary port. It accepts only phone API requests. The app does not change the firewall, create tunnels or connect a private network for you. Revoke the code or device on the desktop. Network loss or closing the app does not revoke the session, which lasts up to 12 hours.
 - The QR contains an address, one-time credential and temporary certificate. Trust only your own desktop. Camera frames are processed locally. Sessions stay in memory by default. No system certificate is installed. Protect imported QR images and plaintext exports. Your chosen document provider may use cloud storage.
+
+## 0.8.0 · 审阅与项目 / Review and projects
+
+- 再次提交单块提案需写权限。仅在明确确认后调用助手。不能唯一匹配的块会停止处理。完整文件与旧提案保存在电脑任务历史，删除历史会移除相应记录。旧版提案不可再次写入。
+- 项目名称会显示给获准访问所有成员的手机。不要在名称、别名或分支中放敏感信息。Git 查询只在电脑明确确认后执行，限定于已选路径。仅在可信目录内使用，需本机可信 Git。分支名称留在电脑端。
+- 任务与审批仍限单机服务。检查点不代替独立备份。应用内补查以当前授权下保留的历史为限。系统通知送达受系统调度、网络和电源管理影响。
+
+- Revising a block requires write access. An assistant runs only after consent. Ambiguous edits stop. Full files and prior proposals remain in desktop task history until cleared. Superseded proposals cannot be saved again.
+- Project names are visible to devices authorized for every member. Exclude sensitive information from names, aliases and branches. Git inspection runs only after desktop confirmation, on explicitly selected files in trusted directories using a trusted Git installation. Branch names stay on desktop.
+- Use one desktop service per data directory. Keep independent backups. Catch-up covers retained history within the current grant. Notification delivery depends on platform scheduling, power management and network access.
+
+## 0.9.0 · 会话、草稿和双机 / Sessions, drafts and two hosts
+
+- 仅在电脑端明确同意后运行本机 Codex App Server，通过标准输入输出读取指定编号的元数据。不会枚举会话、恢复会话、读取轮次列表或提交新消息。程序可能返回预览等元数据，随行仅提取状态，不记录原始响应、编号或会话路径。仅使用可信的本机程序。其独立的配置、日志和联网行为由该程序管理。
+- 显示标题和电脑名称由你填写，避免敏感信息。名称保存在本机并对已配对设备可见。共享状态只存于本次配对的内存。撤回和到期经手机下次同步生效。配对本身授予的文件权限独立，彻底断开需撤销设备。
+- 网页使用系统输入法，不申请麦克风权限。听写服务可能由系统或键盘提供方处理。页面不会自动提交草稿。已发送内容沿用原任务处理规则。
+- 安卓双机分别验证配对凭据和证书。临时编号只用来区分电脑，不能代替验证证书。文件、已读和审批分开。只向可信设备和主机配对。浏览器按端口区分配对 Cookie 名称，同一主机的端口之间没有 Cookie 安全隔离。
+- 通知仅显示通用提示。页面提醒的本地标记随配对和结果版本变化，无法用于登录。无匹配标记时进入任务列表。空推送不包含该标记。
+
+- Desktop consent starts the local Codex App Server for a single metadata read over standard input and output. Relay does not list or resume sessions, request turn history or send messages. The response can include previews. Relay extracts only status and does not log the raw response, thread ID or session paths. Use a trusted executable. Its configuration, logs and networking remain under its own control.
+- Keep the chosen title and computer name free of sensitive information. The name is saved locally and shown to paired devices. A shared snapshot is held in pairing memory. Withdrawal and expiry are reflected at the next sync. Existing file grants remain separate. Revoke a device to end access.
+- The web page uses the keyboard and requests no microphone access. The device or keyboard provider can process dictation. Relay never submits drafts automatically. Sent content follows the normal task rules.
+- Each Android connection verifies its own certificate and pairing. Short codes help identify the computer. They cannot authenticate it. Files, read receipts and approvals stay separate. Pair with trusted devices and hosts only. Browser cookie names vary by port. Cookies on the same host are not isolated across ports.
+- Notification text is generic. Local page alerts carry an event marker scoped to a pairing and result revision. The marker cannot sign in. Unmatched alerts open the list. Empty push messages omit the marker.

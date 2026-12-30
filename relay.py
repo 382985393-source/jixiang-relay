@@ -8,12 +8,15 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from companion import Companion
+from activity import Activity, VERSION, approval
 import assistants
 import connection
+import revision
 import groups
 from scheduler import Scheduling, branch
 from workspace import (Problem, chunks, clean, digest, local_action, preflight,
-                       read, replace, require, selected, verify_format, written_digest)
+                       read, replace, require, selected, verify_format, written_digest, inline_pictures)
 
 
 def uid():
@@ -37,7 +40,7 @@ def endpoint(value):
     return origin
 
 
-class Relay(Scheduling):
+class Relay(Scheduling, Activity, Companion):
     def __init__(self, home, guest_port=18765):
         self.home = Path(home).resolve()
         self.home.mkdir(exist_ok=True, parents=True, mode=0o700)
@@ -53,6 +56,7 @@ class Relay(Scheduling):
         self.guest_port = guest_port
         self.tools = assistants.detect()
         self.pairing = None
+        self.seen = {}
         self.devices = {}
         self.active = {}
         self.unstored = {}
@@ -64,6 +68,7 @@ class Relay(Scheduling):
         self.push_slots = threading.BoundedSemaphore(4)
         self.push_requests = []
         self.session = uid()
+        self.init_companion()
         if not self.files:
             path = self.home / '随行便笺.md'
             if not path.exists():
@@ -78,6 +83,7 @@ class Relay(Scheduling):
                 self.recover(job)
 
     def save(self, item):
+        self.update_time(item)
         with self.db:
             self.db.execute('INSERT OR REPLACE INTO objects VALUES (?,?)',
                             (item['id'], json.dumps(item, ensure_ascii=False)))
@@ -175,6 +181,7 @@ class Relay(Scheduling):
             return raw
 
     def expire(self):
+        self.expire_cards()
         clock = time.monotonic()
         for key, (_, _, until) in list(self.reservations.items()):
             if until <= clock:
@@ -192,6 +199,7 @@ class Relay(Scheduling):
 
     def disconnect(self, key):
         node = self.devices.pop(key)
+        self.seen.pop(node['id'], None)
         for token in list(self.reservations):
             if token[0] == node['id']:
                 del self.reservations[token]
@@ -311,7 +319,7 @@ class Relay(Scheduling):
         if relevant:
             for j in branch(self.jobs, task):
                 data = self.summary(j)
-                data.update(self.controls(j,grant,desk))
+                data.update(self.controls(j,grant,desk), **self.result_card(j))
                 if english and j.get('answer'):
                     if 'answer_en' in j:
                         data['answer'] = j['answer_en']
@@ -329,8 +337,8 @@ class Relay(Scheduling):
                         part['name'] = self.filename(part['key'])
                     if desk and j['status']=='partial':
                         data['versions'] = stamps
-                    data['current'] = all(x['current'] for x in data['parts'] if x['picks'])
-                elif j['status'] in ('review', 'applied', 'undone'):
+                    data['current'] = all(x['current'] for x in data['parts'] if x['picks'] or (j['status']=='review' and x['changes']))
+                elif j['status'] in ('review', 'applied', 'undone') or j.get('replacedBy'):
                     data['changes'] = chunks(j['before'], j['after'])
                     data['current'] = version == (j['written'] if j['status'] == 'applied' else j['base'])
                     data['picks'] = j.get('picks', [])
@@ -346,7 +354,11 @@ class Relay(Scheduling):
         queue = [dict(self.summary(t,True),name=self.filename(t['file']))
                  for t in self.waiting() if groups.visible(t,scope)]
         processing = [dict(self.summary(t,True),name=self.filename(t['file'])) for t in allowed if t['status']=='running']
-        return dict(alerts=alerts, processing=processing, queue=queue, remember=grant.get('remember',False),
+        activity = self.feed(allowed, grant) if p.get('client')==VERSION else []
+        return dict(activity=activity, activityStamp=self.feed_stamp(activity), server=VERSION,
+                    now=now(), host=self.session[:6], machine=self.machine(), shared=self.card_info(grant),
+                    projects=self.collections_for(scope, allowed),
+                    alerts=alerts, processing=processing, queue=queue, remember=grant.get('remember',False),
                     tickets=self.tickets.copy() if desk else {}, channel=self.session if desk else grant['id'],
                     ticket=self.pairing['ticket'] if desk and self.pairing else '',
                     push=grant.get('push',False), signal=grant.get('signal','off'),
@@ -355,10 +367,11 @@ class Relay(Scheduling):
                     tag=tag, desk=desk, write=grant['write'], ai=grant['ai'], file=file, inbox=inbox,
                     files=[dict(id=k, name=self.filename(k), original=self.files[k].name,
                                 code=k[:8],alias=self.items.get(k,{}).get('alias','')) for k in scope],
+                    pictures=inline_pictures(text) if path.suffix.lower()=='.md' else [],
                     text=text, bom=bom, error=error, version=version,
                     tools=[x for x in self.tools if desk or x != 'dsh'],
                     tasks=[self.summary(t, True) for t in jobs], details=details,
-                    devices=[dict(id=d['id'], direct=d.get('direct',False), since=d['since'], until=d['until'],
+                    devices=[dict(id=d['id'], card=d.get('card'), direct=d.get('direct',False), since=d['since'], until=d['until'],
                                   file=(', ' if english else '、').join(self.filename(k) for k in d['files']),
                                   write=d['write'], ai=d['ai'])
                              for d in self.devices.values()] if desk else [],
@@ -369,6 +382,7 @@ class Relay(Scheduling):
     def summary(job, short=False):
         data = {k: job[k] for k in ('id', 'root', 'tool', 'mode', 'status', 'at', 'mobile')}
         data.update(file=job['file'], count=len(groups.members(job)), members=list(groups.members(job)), parent=job.get('parent',''))
+        data['revised']=bool(job.get('source'))
         data['prompt'] = job['prompt'][:64] if short else job['prompt']
         if job['status']=='unsaved':
             data['effect'] = job.get('effect','')
@@ -417,6 +431,7 @@ class Relay(Scheduling):
         key = uid()
         parent = self.jobs.get(p.get('parent'))
         if p.get('parent'):
+            require(not p.get('revise'))
             require(parent and parent['file'] == file and 'parts' not in parent and len(keys) == 1)
             require(parent['status'] not in ('unsaved','queued','interrupted','failed','cancelled'), 'check_first')
         job = dict(kind='job', id=key, file=file, at=now(), order=time.time_ns(), status='queued' if busy else 'running',
@@ -428,6 +443,8 @@ class Relay(Scheduling):
             require(mode in ('inspect','format','replace','edit','ask'), 'selection')
             job['parts'] = groups.capture(self.files, keys, p.get('versions'))
             require(job['parts'][file]['base'] == base, 'changed')
+        if p.get('revise'):
+            revision.prepare(self,job,p['revise'],grant)
         try:
             self.save(job)
         except (sqlite3.Error, OSError):
@@ -441,7 +458,9 @@ class Relay(Scheduling):
         tool, mode, before = job['tool'], job['mode'], job['before']
         path = self.files[job['file']]
         try:
-            if 'parts' in job:
+            if job.get('source'):
+                result = revision.propose(self,job,cancel)
+            elif 'parts' in job:
                 result = groups.propose(job, self.tools, self.work, cancel)
             else:
                 if tool == 'local':
@@ -466,7 +485,10 @@ class Relay(Scheduling):
                 result = dict(status='cancelled')
             job.update(result, finished=time.time_ns()//1_000_000)
             try:
-                self.checkpoint(job)
+                if job.get('source') and job['status']=='review':
+                    revision.finish(self,job)
+                else:
+                    self.checkpoint(job)
             finally:
                 self.active.pop(job['id'], None)
             self.dispatch()
@@ -479,7 +501,7 @@ class Relay(Scheduling):
         path = self.files[job['file']]
         require(digest(*read(path)) == job['base'], 'changed')
         content = selected(job['before'], chunks(job['before'], job['after']), picks)
-        if job['mode']=='format':
+        if job['mode']=='format' or job.get('formatOnly'):
             verify_format(job['before'], content, path.suffix.lower())
         require(len(content.encode())+3*job['bom']<=32768 and len(content.splitlines())<=1600,'size')
         return dict(content=content, check=preflight(content, path.suffix.lower()))
@@ -490,7 +512,9 @@ class Relay(Scheduling):
         path = self.files[job['file']]
         if apply:
             picks = p.get('picks')
-            content = self.preview(job, picks)['content']
+            reviewed = self.preview(job, picks)
+            content = reviewed['content']
+            self.remember_checks(job, [dict(key=job['file'],check=reviewed['check'])])
             expected = job['base']
             job.update(picks=picks, written=written_digest(content, job['bom']))
         else:
@@ -510,15 +534,41 @@ class Relay(Scheduling):
         require(self.checkpoint(job), 'stored_apply' if apply else 'stored_undo')
 
     def handle(self, p, actor):
+        if p.get('op')=='previewThread':
+            return self.preview_thread(p,actor)
+        if p.get('op')=='gitInfo':
+            from gitview import inspect_files
+            with self.lock:
+                require(actor=='desk' and p.get('confirm') is True,'denied')
+                project=self.items.get(p.get('project'))
+                require(project and project['kind']=='collection','changed')
+                files={k:self.files[k] for k in project['files']}
+            report=inspect_files(files)
+            with self.lock:
+                require(self.items.get(project['id'])==project,'changed')
+            return dict(rows=report)
         with self.lock:
             self.expire()
             op, file = p.get('op'), p.get('file')
+            if p.get('client') and op!='logout':
+                require(p['client']==VERSION,'upgrade')
             desk = actor == 'desk'
+            if op=='overview':
+                return self.overview(p,actor)
+            if op=='machine':
+                return self.rename_machine(p,actor)
+            if op in ('shareCard','withdrawCard'):
+                return self.card_action(p,actor)
             if op in ('subscribe', 'unsubscribe', 'pushKey'):
                 return self.subscribe(p, actor)
-            if op == 'updates':
+            if op=='readActivity':
+                return self.acknowledge(p,actor)
+            if op=='updates':
                 access = self.devices.get(actor)
                 require(access and access.get('remember') and access.get('direct'), 'denied')
+                if p.get('brief') is True:
+                    rows = self.feed([j for j in self.jobs.values() if groups.visible(j,access['files'])],access)
+                    return dict(latest=next((r['token'] for r in rows if not r['read']),''))
                 completed = (j for j in self.jobs.values() if j.get('finished') and groups.visible(j,access['files']))
                 last = max(completed, key=lambda j:(j['finished'],j['order']), default={})
                 return dict(latest=last.get('id',''))
@@ -570,6 +620,9 @@ class Relay(Scheduling):
                 return {}
             require(file in self.files, 'file')
             grant = self.permissions(actor, file)
+            if op in ('saveProject','pinProject','forgetProject'):
+                require(desk, 'denied')
+                return self.collection(p)
             if op == 'alias':
                 require(desk, 'denied')
                 alias = clean(p.get('alias'), 26).strip()
@@ -617,12 +670,21 @@ class Relay(Scheduling):
                     if file in dev['files']:
                         self.disconnect(key)
                 ids = [k for k, j in self.jobs.items() if file in groups.members(j)]
+                obsolete = [k for k,v in self.items.items() if op=='remove' and
+                            v['kind']=='collection' and file in v['files']]
                 with self.db:
+                    self.db.executemany('DELETE FROM objects WHERE id=?',[(k,) for k in obsolete])
                     self.db.executemany('DELETE FROM objects WHERE id=?', [(k,) for k in ids])
                     if op == 'remove':
                         self.db.execute('DELETE FROM objects WHERE id=?', (file,))
-                        self.files.pop(file)
+                if op=='remove':
+                    self.files.pop(file)
+                    self.items.pop(file,None)
+                    for k in obsolete:
+                        self.items.pop(k)
                 for k in ids:
+                    for seen in self.seen.values():
+                        seen.pop(k,None)
                     self.jobs.pop(k)
                 self.rev = uid()
                 return {}
@@ -635,6 +697,8 @@ class Relay(Scheduling):
             if op in ('restorePart','original','resolve'):
                 require(desk,'denied')
                 return self.recovery(job,p)
+            if op=='apply' and self.apply_once(p, job, grant):
+                return dict(already=True)
             if op in ('apply','undo'):
                 require(not set(groups.members(job)).intersection(self.blocked_files()), 'check_first')
             if 'parts' in job:
@@ -647,13 +711,13 @@ class Relay(Scheduling):
                         return dict(zip=groups.archive(files))
                     for f in files:
                         f['name'] = self.filename(f['key'])
-                    return dict(files=files)
+                    return dict(files=files, approval=approval(job,p.get('picks'),grant))
                 if op in ('apply','undo'):
                     require(grant['write'], 'denied')
                     groups.change(self, job, p)
                     return {}
             if op == 'preview':
-                return self.preview(job, p.get('picks'))
+                return dict(self.preview(job, p.get('picks')),bom=job['bom'],approval=approval(job,p.get('picks'),grant))
             if op == 'cancel':
                 require(desk or job['actor'] == grant['id'], 'denied')
                 if job['status']=='queued':

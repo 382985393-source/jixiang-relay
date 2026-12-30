@@ -35,6 +35,7 @@ public final class Client {
     volatile Checkpoint checkpoint;
     private void persist() throws Failure { if(checkpoint!=null)checkpoint.save(); }
 
+    synchronized boolean hasPending(){return pending!=null;}
     synchronized JSONObject snapshot(){
         return obj("packet",resumePacket,"cookie",cookie,"pending",pending,"english",english);
     }
@@ -115,7 +116,7 @@ public final class Client {
         try{
             boolean login="login".equals(body.optString("op"));
             if(!login && cookie==null)throw new Failure("denied");
-            body.put("lang",english?"en":"zh");
+            body.put("client","0.9.0");body.put("lang",english?"en":"zh");
             byte[] bytes=body.toString().getBytes(StandardCharsets.UTF_8);
             if(bytes.length>24000)throw new Failure("size");
             c=(HttpsURLConnection)new URL(address+"/api").openConnection(Proxy.NO_PROXY);

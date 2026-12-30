@@ -13,11 +13,13 @@ self.addEventListener('notificationclick',e=>{
   e.notification.close()
   e.waitUntil((async()=>{
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
-    const page=windows.find(c=>new URL(c.url).origin===self.location.origin)
+    const pages=windows.filter(c=>new URL(c.url).origin===self.location.origin)
+    const page=pages.find(c=>c.focused)||pages.find(c=>c.visibilityState==='visible')||pages[0]
     if(page){
-      page.postMessage('alerts')
+      page.postMessage({action:'alerts',marker:e.notification.data?.marker||'list'})
       return page.focus()
     }
-    return self.clients.openWindow(e.notification.data?.lang==='en'?'/en/?alerts=1':'/?alerts=1')
+    const created=await self.clients.openWindow(e.notification.data?.lang==='en'?'/en/?alerts=list':'/?alerts=list')
+    if(created&&e.notification.data?.marker)created.postMessage({action:'alerts',marker:e.notification.data.marker})
   })())
 })
