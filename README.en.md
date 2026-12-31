@@ -10,11 +10,19 @@ See [v0.9.0 prerelease downloads](https://github.com/382985393-source/jixiang-re
 
 ### Can I review a result without overwriting the originals?
 
-Yes. Preview the selected changes and download the proposed files as a ZIP. Confirm a write only when you want to update the files on the computer. You can undo a group of writes together.
+In Jixiang Relay, preview the selected changes and download the proposed files as a ZIP. Confirm a write only when you want to update the files on the computer. You can undo a group of writes together.
 
 ### Can I rely on access from another network?
 
 Physical device use, off-site access and notification delivery remain unverified in the v0.9.0 prerelease. Try pairing, previews and undo with test files on a trusted network first.
+
+### How can I check a Codex session on my computer from my phone?
+
+In Jixiang Relay on the computer, open Computer → Read a session and preview the status. Match the device code and approve the phone within 90 seconds. The phone shows your chosen title, status at the time of the check and timestamps for up to 15 minutes. Read again for an update.
+
+### Can I pair one Android phone with two computers?
+
+The Jixiang Relay Android client supports two computers. Name each computer, open Computers from Tasks or Files, then scan or select the second pairing QR code. Check the computer name before assigning a task. Physical device testing is still pending.
 
 Jixiang Relay also supports offline text tools. Desktop support for DeepSeek Harness is experimental.
 
